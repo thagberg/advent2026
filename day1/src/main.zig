@@ -36,14 +36,11 @@ fn juggle(new: TopID, tops: *[3]TopID, comptime sorter: fn(void, TopID, TopID) b
         var newTops: [4]TopID = undefined;
         @memcpy(newTops[0..tops.len], tops);
         newTops[3] = new;
-        // std.mem.sort(TopID, &newTops, {}, Sorter.greaterThan);
         std.mem.sort(TopID, &newTops, {}, sorter);
         @memcpy(tops, newTops[0..tops.len]);
     } else {
-        // std.mem.sort(TopID, tops, {}, Sorter.greaterThan);
         std.mem.sort(TopID, tops, {}, sorter);
     }
-    // std.debug.print("New threshold: {d}\n", .{tops[2].count});
     return tops[2].count;
 }
 
@@ -71,10 +68,6 @@ pub fn main(init: std.process.Init) !u8 {
     defer allocator.free(input);
     var inputLines = std.mem.splitScalar(u8, input, '\n');
 
-    // while (inputLines.next()) |line| {
-    //     std.debug.print("{s}\n", .{line});
-    // }
-
     var idCount = std.mem.zeroes([1000]u16);
     // var topThree: [3]TopID = undefined;
     var topThree: [3]TopID = undefined;
@@ -88,7 +81,6 @@ pub fn main(init: std.process.Init) !u8 {
         });
     }
     var threshold: u16 = if (options.options.part == 1) 0 else std.math.maxInt(u16);
-    // var threshold: u16 = std.math.maxInt(u16);
 
     // for part 2 we need to find the 3 least-common IDs.
     // That likely can't be done in a single pass without a lot of extra complexity
@@ -116,24 +108,6 @@ pub fn main(init: std.process.Init) !u8 {
             }
         }
     }
-
-    // while incrementing, maintain set of most frequent IDs
-    // while (inputLines.next()) |idString| {
-    //     if (idString.len > 1) {
-    //         const idVal = try std.fmt.parseInt(u16, idString, 10);
-    //         idCount[idVal] += 1;
-    //         const count = idCount[idVal];
-    //         // std.debug.print("Input: {s}, parsed: {d}, count: {d}\n", .{idString, idVal, count});
-    //         if (count > threshold) {
-    //             std.debug.print("New top at threshold {d}\n", .{threshold});
-    //             const newTop = TopID{
-    //                 .index = idVal,
-    //                 .count = count
-    //             };
-    //             threshold = juggle(newTop, &topThree);
-    //         }
-    //     }
-    // }
 
     for (topThree) |top| {
         std.debug.print("Top:\n\tIndex: {d}\n\tCount: {d}\n", .{top.index, top.count});
