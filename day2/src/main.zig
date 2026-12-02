@@ -38,7 +38,40 @@ const Options = struct {
     part: u8 = 1
 };
 
-fn getColorCounts(input: []const u8) struct {r: u16, o: u16, y: u16, g:u16, b:u16, v: u16} {
+const ColorCount = struct {
+    r: u16 = 0,
+    o: u16 = 0,
+    y: u16 = 0,
+    g: u16 = 0,
+    b: u16 = 0,
+    v: u16 = 0
+};
+
+fn getCount(c: u8, counts: *const ColorCount) u16 {
+    switch(c) {
+        'r' => return counts.r,
+        'o' => return counts.o,
+        'y' => return counts.y,
+        'g' => return counts.g,
+        'b' => return counts.b,
+        'v' => return counts.v,
+        else => { return 0; }
+    }
+}
+
+fn setCount(c: u8, counts: *ColorCount, n: u16) void {
+    switch (c) {
+        'r' => counts.r = n,
+        'o' => counts.o = n,
+        'y' => counts.y = n,
+        'g' => counts.g = n,
+        'b' => counts.b = n,
+        'v' => counts.v = n,
+        else => {}
+    }
+}
+
+fn getColorCounts(input: []const u8) ColorCount {
 
     var r: u16 = 0;
     var o: u16 = 0;
@@ -234,21 +267,40 @@ test "part2_movescores" {
     try std.testing.expect(getMoveScore('b', 'o', &travel_map) == 3);
 }
 
-// test "part2_distance32" {
-//     const input = "rybryb";
-//     const rearranged_input = "rrbbyy";
-//
-//     var travel_map: [128]u8 = undefined;
-//     @memset(travel_map[0..97], 0);
-//     @memcpy(travel_map[97..123], &alpha_index);
-//
-//     const distance = calculateDistance(input, &travel_map);
-//     const rearranged_distance = calculateDistance(rearranged_input, &travel_map);
-//
-//     std.debug.print("Distance: {d}\n", .{distance});
-//     std.debug.print("Rearranged Distance: {d}\n", .{rearranged_distance});
-//
-//     try std.testing.expect(distance == 16);
-//     try std.testing.expect(rearranged_distance == 32);
-// }
+test "part2_distance32" {
+    const input = "rybryb";
+    // const rearranged_input = "rrbbyy";
 
+    var travel_map: [128]u8 = undefined;
+    @memset(travel_map[0..97], 0);
+    @memcpy(travel_map[97..123], &alpha_index);
+
+    var counts = getColorCounts(input);
+    const start = travel_order[0];
+
+    var distance: u16 = 0;
+
+    var scores: [travel_order.len]u8 = @splat(0);
+    var max_score: u8 = 0;
+    var high_color: u8 = 0;
+    var max_count: u16 = 0;
+    for (travel_order, 0..) |c, i| {
+        var score = getMoveScore(start, c, &travel_map);
+        const count = getCount(c, &counts);
+        score *= if (count > 0) 1 else 0;
+        scores[i] = score;
+        if (score > max_score) {
+            max_score = score;
+            max_count = count;
+            high_color = c;
+        }
+    }
+    
+    // based on current move scores, use counts to
+    // find the next color to move to, then add count*6
+    // and decrease the count of that color to 0
+    distance += 6 * max_count; 
+    setCount(high_color, &counts, 0);
+
+    try std.testing.expect(distance == 12);
+}
