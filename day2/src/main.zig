@@ -223,6 +223,17 @@ test "part2_colorcounts" {
     try std.testing.expect(counts.v == 0);
 }
 
+test "part2_movescores" {
+    var travel_map: [128]u8 = undefined;
+    @memset(travel_map[0..97], 0);
+    @memcpy(travel_map[97..123], &alpha_index);
+
+    try std.testing.expect(getMoveScore('r', 'r', &travel_map) == 6);
+    try std.testing.expect(getMoveScore('r', 'o', &travel_map) == 1);
+    try std.testing.expect(getMoveScore('r', 'v', &travel_map) == 5);
+    try std.testing.expect(getMoveScore('b', 'o', &travel_map) == 3);
+}
+
 // test "part2_distance32" {
 //     const input = "rybryb";
 //     const rearranged_input = "rrbbyy";
