@@ -100,7 +100,16 @@ pub fn main(init: std.process.Init) !u8 {
     // Do it in 2 passes instead:
     //      Pass1: iterate over the input and make ID counts
     //      Pass2: iterate over IDs and find the 3 least common
-    getCounts(input, &idCount);
+    var threads: [8]std.Thread = undefined;
+    for (&threads, 0..) |*t, i| {
+        const span_length = input.len / 8;
+        const start = span_length * i;
+        const end = start + span_length - 1;
+        t.* = try std.Thread.spawn(.{}, getCounts, .{input[start..end], &idCount});
+    }
+    for (threads) |t| {
+        t.join();
+    }
 
     for (idCount, 0..) |count, id| {
         const threshold_met = if (options.options.part == 1) count > threshold else count > 0 and count < threshold;
