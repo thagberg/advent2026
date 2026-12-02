@@ -1,5 +1,6 @@
 const std = @import("std");
 const argParser = @import("args");
+const file_util = @import("file-util");
 
 const Options = struct {
     input: ?[] const u8 = null,
@@ -60,13 +61,12 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     const inputPath = options.options.input.?;
-    const input = try std.Io.Dir.cwd().readFileAlloc(
-        io, 
-        inputPath, 
-        allocator, 
-        .unlimited);
-    defer allocator.free(input);
-    var inputLines = std.mem.splitScalar(u8, input, '\n');
+    var inputLines = file_util.getLinesFromFile(
+        inputPath,
+        io,
+        allocator
+    );
+    defer allocator.free(inputLines.raw);
 
     var idCount = std.mem.zeroes([1000]u16);
     // var topThree: [3]TopID = undefined;
@@ -87,7 +87,7 @@ pub fn main(init: std.process.Init) !u8 {
     // Do it in 2 passes instead:
     //      Pass1: iterate over the input and make ID counts
     //      Pass2: iterate over IDs and find the 3 least common
-    while (inputLines.next()) |idString| {
+    while (inputLines.lines.next()) |idString| {
         if (idString.len > 1) {
             const idVal = try std.fmt.parseInt(u16, idString, 10);
             idCount[idVal] += 1;
