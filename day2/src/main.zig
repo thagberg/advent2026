@@ -39,15 +39,15 @@ const Options = struct {
 };
 
 const ColorCount = struct {
-    r: u16 = 0,
-    o: u16 = 0,
-    y: u16 = 0,
-    g: u16 = 0,
-    b: u16 = 0,
-    v: u16 = 0
+    r: u32 = 0,
+    o: u32 = 0,
+    y: u32 = 0,
+    g: u32 = 0,
+    b: u32 = 0,
+    v: u32 = 0
 };
 
-fn getCount(c: u8, counts: *const ColorCount) u16 {
+fn getCount(c: u8, counts: *const ColorCount) u32 {
     switch(c) {
         'r' => return counts.r,
         'o' => return counts.o,
@@ -59,7 +59,7 @@ fn getCount(c: u8, counts: *const ColorCount) u16 {
     }
 }
 
-fn setCount(c: u8, counts: *ColorCount, n: u16) void {
+fn setCount(c: u8, counts: *ColorCount, n: u32) void {
     switch (c) {
         'r' => counts.r = n,
         'o' => counts.o = n,
@@ -73,12 +73,12 @@ fn setCount(c: u8, counts: *ColorCount, n: u16) void {
 
 fn getColorCounts(input: []const u8) ColorCount {
 
-    var r: u16 = 0;
-    var o: u16 = 0;
-    var y: u16 = 0;
-    var g: u16 = 0;
-    var b: u16 = 0;
-    var v: u16 = 0;
+    var r: u32 = 0;
+    var o: u32 = 0;
+    var y: u32 = 0;
+    var g: u32 = 0;
+    var b: u32 = 0;
+    var v: u32 = 0;
 
     for (input) |c| {
         switch (c) {
@@ -116,7 +116,7 @@ fn getMoveScore(c: u8, m: u8, travel_map: []const u8) u8 {
     return score;
 }
 
-fn calculateDistance(input: []const u8, travel_map: []const u8) u16 {
+fn calculateDistance(input: []const u8, travel_map: []const u8) u32 {
     var distance: u16 = 0;
     var pos: u16 = 0;
     var current = travel_order[0];
@@ -141,6 +141,59 @@ fn calculateDistance(input: []const u8, travel_map: []const u8) u16 {
     return distance;
 }
 
+fn calculateDistancePart2(input: []const u8, travel_map: []const u8) u32 {
+    var pos: usize = 0;
+
+    var counts = getColorCounts(input);
+    const start = travel_order[0];
+
+    var distance: u16 = 0;
+
+    var scores: [travel_order.len]u8 = @splat(0);
+    var max_score: u8 = 0;
+    var high_color: u8 = 0;
+    var max_count: u32 = 0;
+    var current = start;
+    std.debug.print("Solving: \n\t", .{});
+    while (pos < input.len) {
+        for (travel_order, 0..) |c, i| {
+            var score = getMoveScore(current, c, travel_map);
+            const count = getCount(c, &counts);
+            score *= if (count > 0) 1 else 0;
+            scores[i] = score;
+            if (score > max_score) {
+                max_score = score;
+                max_count = count;
+                high_color = c;
+            }
+        }
+
+        // probably hit a newline
+        if (max_score == 0) {
+            break;
+        }
+        
+        // based on current move scores, use counts to
+        // find the next color to move to, then add count*6
+        // and decrease the count of that color to 0
+        // distance += 6 * max_count; 
+        distance += max_score;
+        setCount(high_color, &counts, max_count-1);
+        current = high_color;
+        std.debug.print("{c}", .{current});
+
+        max_score = 0;
+        high_color = 0;
+        max_count = 0;
+
+        pos += 1;
+    }
+
+    std.debug.print("\nDistance: {d}\n", .{distance});
+
+    return distance;
+}
+
 pub fn main(init: std.process.Init) !u8 {
     const io = init.io;
     const allocator = init.gpa;
@@ -161,7 +214,12 @@ pub fn main(init: std.process.Init) !u8 {
     );
     defer allocator.free(input);
 
-    const distance = calculateDistance(input, &travel_map);
+    var distance: u32 = 0;
+    if (options.options.part == 1) {
+        distance = calculateDistance(input, &travel_map);
+    } else {
+        distance = calculateDistancePart2(input, &travel_map);
+    }
 
     std.debug.print("Input:\n{s}\n", .{input});
 
@@ -275,32 +333,29 @@ test "part2_distance32" {
     @memset(travel_map[0..97], 0);
     @memcpy(travel_map[97..123], &alpha_index);
 
-    var counts = getColorCounts(input);
-    const start = travel_order[0];
+    const distance = calculateDistancePart2(input, &travel_map);
+    try std.testing.expect(distance == 32);
+}
 
-    var distance: u16 = 0;
+test "part2_distance33" {
+    const input = "vrvbvg";
+    // const rearranged_input = "rvvvbg";
 
-    var scores: [travel_order.len]u8 = @splat(0);
-    var max_score: u8 = 0;
-    var high_color: u8 = 0;
-    var max_count: u16 = 0;
-    for (travel_order, 0..) |c, i| {
-        var score = getMoveScore(start, c, &travel_map);
-        const count = getCount(c, &counts);
-        score *= if (count > 0) 1 else 0;
-        scores[i] = score;
-        if (score > max_score) {
-            max_score = score;
-            max_count = count;
-            high_color = c;
-        }
-    }
-    
-    // based on current move scores, use counts to
-    // find the next color to move to, then add count*6
-    // and decrease the count of that color to 0
-    distance += 6 * max_count; 
-    setCount(high_color, &counts, 0);
+    var travel_map: [128]u8 = undefined;
+    @memset(travel_map[0..97], 0);
+    @memcpy(travel_map[97..123], &alpha_index);
 
-    try std.testing.expect(distance == 12);
+    const distance = calculateDistancePart2(input, &travel_map);
+    try std.testing.expect(distance == 33);
+}
+
+test "part2_distance103" {
+    const input = "roygbvroygbvroygbv";
+
+    var travel_map: [128]u8 = undefined;
+    @memset(travel_map[0..97], 0);
+    @memcpy(travel_map[97..123], &alpha_index);
+
+    const distance = calculateDistancePart2(input, &travel_map);
+    try std.testing.expect(distance == 103);
 }
