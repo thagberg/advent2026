@@ -38,10 +38,55 @@ const Options = struct {
     part: u8 = 1
 };
 
+fn getColorCounts(input: []const u8) struct {r: u16, o: u16, y: u16, g:u16, b:u16, v: u16} {
+
+    var r: u16 = 0;
+    var o: u16 = 0;
+    var y: u16 = 0;
+    var g: u16 = 0;
+    var b: u16 = 0;
+    var v: u16 = 0;
+
+    for (input) |c| {
+        switch (c) {
+            'r' => r += 1,
+            'o' => o += 1,
+            'y' => y += 1,
+            'g' => g += 1,
+            'b' => b += 1,
+            'v' => v += 1,
+            else => {} 
+        } 
+    }
+
+    return .{
+        .r = r,
+        .o = o,
+        .y = y,
+        .g = g,
+        .b = b,
+        .v = v
+    };
+}
+
+fn getMoveScore(c: u8, m: u8, travel_map: []const u8) u8 {
+    const c_index = travel_map[c];
+    const m_index = travel_map[m];
+
+    var score: u8 = 0;
+    if (m_index > c_index) {
+        score = m_index - c_index;
+    } else {
+        score = @as(u8, @intCast(travel_order.len)) - c_index + m_index;
+    }
+
+    return score;
+}
+
 fn calculateDistance(input: []const u8, travel_map: []const u8) u16 {
     var distance: u16 = 0;
     var pos: u16 = 0;
-    var current = input[pos];
+    var current = travel_order[0];
     var next: u8 = input[pos];
     var loop_index: u8 = travel_map[0];
 
@@ -53,13 +98,9 @@ fn calculateDistance(input: []const u8, travel_map: []const u8) u16 {
     while (pos < input_len) {
         next = input[pos];
         const next_index = travel_map[next];
-        if (next_index > loop_index) {
-            distance += next_index - loop_index;
-            loop_index = next_index;
-        } else {
-            distance += @as(u8, @intCast(travel_order.len)) - loop_index + next_index;
-            loop_index = next_index;
-        }
+        const score = getMoveScore(current, next, travel_map);
+        distance += score;
+        loop_index = next_index;
         current = input[pos];
         pos += 1;
     }
@@ -97,7 +138,7 @@ pub fn main(init: std.process.Init) !u8 {
 }
 
 test "part1_distance11" {
-    const input = "roygbv";
+    const input = "roygbv\n";
     var travel_map: [128]u8 = undefined;
     @memset(travel_map[0..97], 0);
     @memcpy(travel_map[97..123], &alpha_index);
@@ -151,7 +192,7 @@ test "part1_distance16" {
     try std.testing.expect(distance == 16);
 }
 
-test "part2_distance32" {
+test "part2_rearranged" {
     const input = "rybryb";
     const rearranged_input = "rrbbyy";
 
@@ -168,3 +209,35 @@ test "part2_distance32" {
     try std.testing.expect(distance == 16);
     try std.testing.expect(rearranged_distance == 32);
 }
+
+test "part2_colorcounts" {
+    const input = "rybryb";
+
+    const counts = getColorCounts(input);
+
+    try std.testing.expect(counts.r == 2);
+    try std.testing.expect(counts.o == 0);
+    try std.testing.expect(counts.y == 2);
+    try std.testing.expect(counts.g == 0);
+    try std.testing.expect(counts.b == 2);
+    try std.testing.expect(counts.v == 0);
+}
+
+// test "part2_distance32" {
+//     const input = "rybryb";
+//     const rearranged_input = "rrbbyy";
+//
+//     var travel_map: [128]u8 = undefined;
+//     @memset(travel_map[0..97], 0);
+//     @memcpy(travel_map[97..123], &alpha_index);
+//
+//     const distance = calculateDistance(input, &travel_map);
+//     const rearranged_distance = calculateDistance(rearranged_input, &travel_map);
+//
+//     std.debug.print("Distance: {d}\n", .{distance});
+//     std.debug.print("Rearranged Distance: {d}\n", .{rearranged_distance});
+//
+//     try std.testing.expect(distance == 16);
+//     try std.testing.expect(rearranged_distance == 32);
+// }
+
