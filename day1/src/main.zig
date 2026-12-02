@@ -2,6 +2,8 @@ const std = @import("std");
 const argParser = @import("args");
 const file_util = @import("file-util");
 
+const AtomicU16 = std.atomic.Value(u16);
+
 const Options = struct {
     input: ?[] const u8 = null,
     verbose: bool = false,
@@ -45,12 +47,13 @@ fn juggle(new: TopID, tops: *[3]TopID, comptime sorter: fn(void, TopID, TopID) b
     return tops[2].count;
 }
 
-fn getCounts(raw: []u8, counts: []u16) void {
+fn getCounts(raw: []u8, counts: []AtomicU16) void {
     var input_lines = std.mem.splitScalar(u8, raw, '\n');
     while (input_lines.next()) |idString| {
         if (idString.len > 1) {
             const idVal = std.fmt.parseInt(u16, idString, 10) catch unreachable;
-            counts[idVal] += 1;
+            // counts[idVal] += 1;
+            _ = counts[idVal].fetchAdd(1, .monotonic);
         }
     }
 }
@@ -80,7 +83,9 @@ pub fn main(init: std.process.Init) !u8 {
 
     // defer allocator.free(inputLines.raw);
 
-    var idCount = std.mem.zeroes([1000]u16);
+    // var idCount = std.mem.zeroes([1000]u16);
+    // var idCount: [1000]std.atomic.Value(u16) = undefined;
+    var idCount = std.mem.zeroes([1000]AtomicU16);
     // var topThree: [3]TopID = undefined;
     var topThree: [3]TopID = undefined;
     // var topThree: [3]TopID = @splat(.{});
@@ -101,17 +106,24 @@ pub fn main(init: std.process.Init) !u8 {
     //      Pass1: iterate over the input and make ID counts
     //      Pass2: iterate over IDs and find the 3 least common
     var threads: [8]std.Thread = undefined;
+    std.debug.print("Input length: {d}\n", .{input.len});
+    std.debug.print("Span length: {d}\n", .{input.len / 8});
     for (&threads, 0..) |*t, i| {
         const span_length = input.len / 8;
         const start = span_length * i;
-        const end = start + span_length - 1;
-        t.* = try std.Thread.spawn(.{}, getCounts, .{input[start..end], &idCount});
+        const end = @min(start + span_length - 1, input.len);
+        std.debug.print("Span: {d}-{d}\n", .{start, end});
+        if (start <= input.len) {
+            std.debug.print("\tWorking...\n", .{});
+            t.* = try std.Thread.spawn(.{}, getCounts, .{input[start..end], &idCount});
+        }
     }
     for (threads) |t| {
         t.join();
     }
 
-    for (idCount, 0..) |count, id| {
+    for (idCount, 0..) |atomic_count, id| {
+        const count = atomic_count.load(.monotonic);
         const threshold_met = if (options.options.part == 1) count > threshold else count > 0 and count < threshold;
         if (threshold_met) {
             const newTop = TopID{
