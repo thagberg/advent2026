@@ -45,6 +45,16 @@ fn juggle(new: TopID, tops: *[3]TopID, comptime sorter: fn(void, TopID, TopID) b
     return tops[2].count;
 }
 
+fn getCounts(raw: []u8, counts: []u16) void {
+    var input_lines = std.mem.splitScalar(u8, raw, '\n');
+    while (input_lines.next()) |idString| {
+        if (idString.len > 1) {
+            const idVal = std.fmt.parseInt(u16, idString, 10) catch unreachable;
+            counts[idVal] += 1;
+        }
+    }
+}
+
 pub fn main(init: std.process.Init) !u8 {
     const io = init.io;
     const allocator = init.gpa;
@@ -61,12 +71,14 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     const inputPath = options.options.input.?;
-    var inputLines = file_util.getLinesFromFile(
+    const input = file_util.getRawFromFile(
         inputPath,
         io,
         allocator
     );
-    defer allocator.free(inputLines.raw);
+    defer allocator.free(input);
+
+    // defer allocator.free(inputLines.raw);
 
     var idCount = std.mem.zeroes([1000]u16);
     // var topThree: [3]TopID = undefined;
@@ -82,17 +94,13 @@ pub fn main(init: std.process.Init) !u8 {
     }
     var threshold: u16 = if (options.options.part == 1) 0 else std.math.maxInt(u16);
 
+    // const thread = try std.Thread.spawn
     // for part 2 we need to find the 3 least-common IDs.
     // That likely can't be done in a single pass without a lot of extra complexity
     // Do it in 2 passes instead:
     //      Pass1: iterate over the input and make ID counts
     //      Pass2: iterate over IDs and find the 3 least common
-    while (inputLines.lines.next()) |idString| {
-        if (idString.len > 1) {
-            const idVal = try std.fmt.parseInt(u16, idString, 10);
-            idCount[idVal] += 1;
-        }
-    }
+    getCounts(input, &idCount);
 
     for (idCount, 0..) |count, id| {
         const threshold_met = if (options.options.part == 1) count > threshold else count > 0 and count < threshold;
