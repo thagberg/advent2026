@@ -14,7 +14,19 @@ const TreePair = struct {
     end: u16 = 0
 };
 
-fn findSquares(input: []const u8, allocator: std.mem.Allocator) u16 {
+fn findPairs() void {
+    // how to find pairs with rotation?
+    // 
+    // could rotate the grid and then use the axis-aligned search on each rotation
+    // a lot of data to rotate, and would need to do more iterations based on grid size
+    // (calculate number of rotations based on grid size)
+    //
+    // or change the pair search:
+    // for each tree, search every quadrant 4 direction for a pair
+    // when looking to match squared pairs, do the same thing
+}
+
+fn findSquares(input: []const u8, allocator: std.mem.Allocator, _: bool) u16 {
     var squares: u16 = 0;
 
     // first pass:
@@ -86,7 +98,7 @@ pub fn main(init: std.process.Init) u8 {
     );
     defer allocator.free(input);
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, options.options.part == 1);
     std.debug.print("Solution: {d}\n", .{squares});
 
     return 0;
@@ -103,7 +115,7 @@ test "part1_1square" {
 
     const allocator = std.testing.allocator;
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, true);
 
     try std.testing.expect(squares == 1);
 }
@@ -119,7 +131,7 @@ test "part1_1square2" {
 
     const allocator = std.testing.allocator;
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, true);
 
     try std.testing.expect(squares == 1);
 }
@@ -135,7 +147,7 @@ test "part1_1square3" {
 
     const allocator = std.testing.allocator;
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, true);
 
     try std.testing.expect(squares == 1);
 }
@@ -151,7 +163,7 @@ test "part1_2squares" {
 
     const allocator = std.testing.allocator;
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, true);
     std.debug.print("Squares found: {d}\n", .{squares});
 
     try std.testing.expect(squares == 2);
@@ -168,7 +180,7 @@ test "part1_2squares2" {
 
     const allocator = std.testing.allocator;
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, true);
     std.debug.print("Squares found: {d}\n", .{squares});
 
     try std.testing.expect(squares == 2);
@@ -187,7 +199,7 @@ test "part1_2squares3" {
 
     const allocator = std.testing.allocator;
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, true);
     std.debug.print("Squares found: {d}\n", .{squares});
 
     try std.testing.expect(squares == 2);
@@ -204,7 +216,7 @@ test "part1_5squares" {
 
     const allocator = std.testing.allocator;
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, true);
     std.debug.print("Squares found: {d}\n", .{squares});
 
     try std.testing.expect(squares == 5);
@@ -221,8 +233,25 @@ test "part1_30squares" {
 
     const allocator = std.testing.allocator;
 
-    const squares = findSquares(input, allocator);
+    const squares = findSquares(input, allocator, true);
     std.debug.print("Squares found: {d}\n", .{squares});
 
     try std.testing.expect(squares == 30);
+}
+
+test "part2_1square_rotated" {
+    const input = 
+        \\.#...
+        \\....#
+        \\.....
+        \\#....
+        \\...#.
+    ;
+
+    const allocator = std.testing.allocator;
+
+    const squares = findSquares(input, allocator, false);
+    std.debug.print("Squares found: {d}\n", .{squares});
+
+    try std.testing.expect(squares == 1);
 }
