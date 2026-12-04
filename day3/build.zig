@@ -21,9 +21,10 @@ pub fn build(b: *std.Build) void {
     exe.root_module.addImport("file-util", file_util);
 
     const run_exe = b.addRunArtifact(exe);
-    if (b.args) |args| {
-        run_exe.addArgs(args);
-    }
+    // if (b.args) |args| {
+    //     run_exe.addArgs(args);
+    // }
+    run_exe.addPassthruArgs();
     const run_step = b.step("run", "Run DayThree");
     run_step.dependOn(&run_exe.step);
 
