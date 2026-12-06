@@ -48,7 +48,15 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
     //      -- also look back to see if cached wildcard was seen? Might not need to
     // if not a wildcard, overwrite wildcard with input character
     // if both are a wildcard, keep going
-    //
+   
+    
+    // what if I make a substring of 1 of each valid char in the input, in order
+    // o??v???y -> ovy
+    // ovyovyov
+    // o??vy
+    // o??vyo??
+    // o?yvyo?y
+    // o??v???y
 
     var min_instruction_length: usize = std.math.maxInt(usize);
     for (1..input.len) |end| {
@@ -59,35 +67,56 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
         sub.appendSliceAssumeCapacity(input[0..end]);
         std.debug.print("Subbed buffer: {s}\n", .{input[0..end]});
 
-        var n: usize = 0;
+        var n: usize = 1;
         var match = true;
         var stop = false;
         while (buffer.appendSlice(allocator, sub.items)) |_| {
             if (stop) {
                 break;
             }
+            std.debug.print("\tBuffer state: {s}\n", .{buffer.items});
             for (0..buffer.items.len) |i| {
-                std.debug.print("\tBuffer state: {s}\n", .{buffer.items});
                 if (i >= input.len) {
                     std.debug.print("\tOverwrite: {s}\n", .{buffer.items[0..buffer.items.len]});
                     match = std.mem.eql(u8, buffer.items[0..input.len], input);
                     stop = true;
                     break;
                 }
-                if (buffer.items[i] == '?') {
+                const input_at = input[i];
+                const buffer_at = buffer.items[i];
+                if (buffer_at == '?' or input_at == '?') {
+                    if (buffer_at == '?') {
+                        std.debug.print("\t\tFound wildcard in buffer at {d} -- {s}\n", .{i, buffer.items});
+                    }
+                    if (input_at == '?') {
+                        std.debug.print("\t\tFound wildcard in input at {d} -- {s}\n", .{i, input});
+                    }
                     const sub_index = i % sub.items.len;
-                    const input_at = input[i];
-                    if (input_at != '?') {
-                        sub.items[sub_index] = input_at;
-                        for(0..n) |j| {
-                            buffer.items[j*sub_index] = input_at;
+                    // if (input_at != '?') {
+                    if (buffer_at != input_at) {
+                        if (sub.items[sub_index] == '?') {
+                            const good_color = if (buffer_at == '?') input_at else buffer_at;
+                            std.debug.print("\t\tNeed to rewrite wildcard at sub {d} with {c}\n", .{sub_index, good_color});
+                            sub.items[sub_index] = good_color;
+                            std.debug.print("\tNew sub: {s}\n", .{sub.items});
+                            for(0..n) |j| {
+                                buffer.items[j*sub.items.len + sub_index] = good_color;
+                            }
+                        } else if (input_at == '?') {
+                            std.debug.print("\t\tJust keep going?\n", .{}); 
+                        }else {
+                            std.debug.print("\t\tNo available wildcard in substring at index {d}\n", .{sub_index});
+                            match = false;
+                            stop = true;
+                            break;
                         }
                     }
                 }
-                if (buffer.items[i] == input[i]) {
+                if (buffer.items[i] == input[i] or input[i] == '?') {
                     continue;
                 } else {
                     match = false;
+                    stop = true;
                     break;
                 }
             }
