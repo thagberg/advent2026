@@ -26,6 +26,105 @@ fn check_match(l: []const u8, r: []const u8) bool {
     return true;
 }
 
+fn get_start_string(input: []const u8, allocator: std.mem.Allocator) std.ArrayList(u8) {
+    var start: std.ArrayList(u8) = .empty;
+    var found: std.AutoHashMap(u8, u8) = .init(allocator);
+    defer found.deinit();
+
+    for(0..input.len) |i| {
+        const char = input[i];
+        if (char != '?' and !found.contains(char)) {
+            found.put(char, char) catch unreachable;
+            start.append(allocator, char) catch unreachable;
+        }
+    }
+
+    return start;
+}
+
+fn get_min_instructions(input: []const u8, allocator: std.mem.Allocator) usize {
+    std.debug.print("Input: {s}\n", .{input});
+    var min_length: usize = 0;
+    var sub = get_start_string(input, allocator);
+    defer sub.deinit(allocator);
+
+    var buffer: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, input.len) catch unreachable;
+    defer buffer.deinit(allocator);
+
+    // what if I make a substring of 1 of each valid char in the input, in order
+    // o??v???y -> ovy
+    // ovyovyov
+    // ovyv
+    // o??v???y
+    // ovyvovyv
+    // ovyvy
+    // o??v???y
+    // ovyvyovy
+    //
+    // ??b????? -> b
+    // bbbbbbbb
+    //
+    // r?vy?gb? -> rvygb
+    // rvygbrvy -- find first failed index == 2
+    // insert v at 2 -> rvvygb
+    // r?vy?gb?
+    // rvvygbrv -- first failure == 4
+    // insert g at 4 -> rvvyggb
+    // r?vy?gb?
+    // rvvyggbr -- min 7
+
+    var done = false;
+    while (!done) {
+        std.debug.print("\tTrying sub: {s}\n", .{sub.items});
+
+        const n = @as(u32, @intFromFloat(@ceil(@as(f32, @floatFromInt(input.len)) / @as(f32, @floatFromInt(sub.items.len)))));
+        for (0..n) |_| {
+            buffer.appendSlice(allocator, sub.items) catch unreachable;
+        }
+        std.debug.print("\t\tBuffer: {s}\n", .{buffer.items});
+
+        var match = true;
+        // var match_length: usize = 0;
+        for (0..input.len) |i| {
+            const sub_index = i % sub.items.len;
+
+            // when to insert vs append to the substring?
+            // append when i % sub.len == 0 and i > sub.len?
+
+            if (buffer.items[i] != input[i]) {
+                if (input[i] != '?') {
+                    std.debug.print("\t\tMiss at {d}\n", .{i});
+                    // buffer.insert(allocator, i, input[i]) catch unreachable;
+                    if (sub_index == 0 and i < sub.items.len) {
+                        sub.insert(allocator, sub_index, input[i]) catch unreachable;
+                    } else {
+                        sub.append(allocator, input[i]) catch unreachable;
+                    }
+                    // match_length = i+1;
+                    match = false;
+                    break;
+                }
+            }
+        }
+
+        if (match) {
+            min_length = sub.items.len;
+            done = true;
+            break;
+        } else {
+            // sub.clearRetainingCapacity();
+            // sub.appendSlice(allocator, buffer.items[0..match_length]) catch unreachable;
+            // match_length = 0;
+            buffer.clearRetainingCapacity();
+        }
+
+    }
+
+    std.debug.print("\tMatch: {s}\n\tSub: {s}\n", .{buffer.items, sub.items});
+
+    return min_length;
+}
+
 // fn find_repeater(input: []const u8, allocator: std.mem.Allocator) []u8 {
 fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
     std.debug.print("Input buffer: {s}\n", .{input});
@@ -50,14 +149,6 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
     // if both are a wildcard, keep going
    
     
-    // what if I make a substring of 1 of each valid char in the input, in order
-    // o??v???y -> ovy
-    // ovyovyov
-    // o??vy
-    // o??vyo??
-    // o?yvyo?y
-    // o??v???y
-
     var min_instruction_length: usize = std.math.maxInt(usize);
     for (1..input.len) |end| {
         // clear old substring
@@ -148,7 +239,8 @@ test "part1_1" {
     const input = "rgbrgbrgbr";
 
     const allocator = std.testing.allocator;
-    const instruction_length = find_repeater(input, allocator);
+    // const instruction_length = find_repeater(input, allocator);
+    const instruction_length = get_min_instructions(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
@@ -159,9 +251,22 @@ test "part1_2" {
     const input = "o??v???y";
 
     const allocator = std.testing.allocator;
-    const instruction_length = find_repeater(input, allocator);
+    // const instruction_length = find_repeater(input, allocator);
+    const instruction_length = get_min_instructions(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
     try std.testing.expect(instruction_length == 5);
+}
+
+test "part1_3" {
+    const input = "r?vy?gb?";
+
+    const allocator = std.testing.allocator;
+    // const instruction_length = find_repeater(input, allocator);
+    const instruction_length = get_min_instructions(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 7);
 }
