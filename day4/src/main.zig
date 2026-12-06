@@ -67,6 +67,7 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
                 break;
             }
             for (0..buffer.items.len) |i| {
+                std.debug.print("\tBuffer state: {s}\n", .{buffer.items});
                 if (i >= input.len) {
                     std.debug.print("\tOverwrite: {s}\n", .{buffer.items[0..buffer.items.len]});
                     match = std.mem.eql(u8, buffer.items[0..input.len], input);
