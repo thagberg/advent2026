@@ -44,6 +44,13 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
     // how to handle wildcards?
     // Instead of using std.mem.eql to compare strings, compare per character
     // and ignore mismatches if that character is a ?
+    
+    // get substring
+    // attempt to match substring character-by-character
+    // if sub character is a wildcard, check input character at that index
+    //      -- also look back to see if cached wildcard was seen? Might not need to
+    // if not a wildcard, overwrite wildcard with input character
+    // if both are a wildcard, keep going
 
     var min_instruction_length: usize = std.math.maxInt(usize);
     for (1..input.len) |end| {
@@ -54,23 +61,70 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
         sub.appendSliceAssumeCapacity(input[0..end]);
         std.debug.print("Subbed buffer: {s}\n", .{input[0..end]});
 
-        // attempt to write the substring N times
-        const multiple = @as(u32, @intFromFloat(@ceil(@as(f32, @floatFromInt(buffer.len)) / @as(f32, @floatFromInt(end)))));
-        std.debug.print("Substring: {s}, attempt repeat {d} times:\n", .{sub.items, multiple});
-        writer.splatBytesAll(sub.items, multiple) catch {
+        // while (writer.splatBytesAll(sub.items, splat: usize))
+        var n: usize = 0;
+        var match = true;
+        // while (writer.write(sub.items) != std.Io.Writer.Error) {
+        while (writer.write(sub.items)) |_| {
+            // for (0..sub.items.len) |i| {
+            std.debug.print("\tBuffer length: {d}\n", .{buffer.len});
+            std.debug.print("\tBuffer state: {s}\n", .{buffer});
+            for (0..buffer.len) |i| {
+                if (buffer[i] == '?') {
+                    // get the index of the substring which maps to this buffer index
+                    // buf3 / sub2 = 1;
+                    // len(sub) * n
+                    const sub_index = i % sub.items.len;
+                    const input_at = input[i];
+                    if (input_at != '?') {
+                        // sub[sub_index] = input_at;
+                        sub.items[sub_index] = input_at;
+                        for(0..n) |j| {
+                            buffer[j*sub_index] = input_at;
+                        }
+                    }
+                }
+                if (buffer[i] == input[i]) {
+                    continue;
+                } else {
+                    match = false;
+                    break;
+                }
+            }
+            if (!match) {
+                break;
+            }
+            n += 1;
+        } else |_| {
+            n += 1;
             std.debug.print("\tOverwrite: {s}\n", .{buffer});
-        };
+        }
 
-        const strings_match = check_match(buffer, input);
-        // if (std.mem.eql(u8, input, buffer)) {
-        if (strings_match) {
-            std.debug.print("Found a hit: {s}\n", .{sub.items});
+        if (match) {
             min_instruction_length = sub.items.len;
             break;
         }
 
-        std.debug.print("\t{s}\n", .{buffer});
+        // attempt to write the substring N times
+        // const multiple = @as(u32, @intFromFloat(@ceil(@as(f32, @floatFromInt(buffer.len)) / @as(f32, @floatFromInt(end)))));
+        // std.debug.print("Substring: {s}, attempt repeat {d} times:\n", .{sub.items, multiple});
+        // writer.splatBytesAll(sub.items, multiple) catch {
+        //     std.debug.print("\tOverwrite: {s}\n", .{buffer});
+        // };
+
+        // const strings_match = check_match(buffer, input);
+        // if (std.mem.eql(u8, input, buffer)) {
+        // if (strings_match) {
+        //     std.debug.print("Found a hit: {s}\n", .{sub.items});
+        //     min_instruction_length = sub.items.len;
+        //     break;
+        // }
+
+        std.debug.print("\tEnd state: {s}\n", .{buffer});
+        // reset buffer
         writer.end = 0;
+        // _ = writer.write(input) catch unreachable;
+        writer.flush() catch unreachable;
     }
 
     return min_instruction_length;
