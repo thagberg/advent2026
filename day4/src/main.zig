@@ -31,14 +31,11 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
     std.debug.print("Input buffer: {s}\n", .{input});
     std.debug.print("Input length: {d}\n", .{input.len});
 
-    // currently I'm overwriting buffer with substring multiples.
-    // Make input buffer immutable and create a dupe of it here for testing strings
-    const buffer = allocator.dupe(u8, input) catch unreachable;
-    defer allocator.free(buffer);
-    var writer: std.Io.Writer = std.Io.Writer.fixed(buffer);
+    var buffer: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, input.len) catch unreachable;
+    defer buffer.deinit(allocator);
 
     // find the largest repeating substring of the input 
-    var sub: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, buffer.len) catch unreachable;
+    var sub: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, input.len) catch unreachable;
     defer sub.deinit(allocator);
 
     // how to handle wildcards?
@@ -51,6 +48,7 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
     //      -- also look back to see if cached wildcard was seen? Might not need to
     // if not a wildcard, overwrite wildcard with input character
     // if both are a wildcard, keep going
+    //
 
     var min_instruction_length: usize = std.math.maxInt(usize);
     for (1..input.len) |end| {
@@ -61,30 +59,31 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
         sub.appendSliceAssumeCapacity(input[0..end]);
         std.debug.print("Subbed buffer: {s}\n", .{input[0..end]});
 
-        // while (writer.splatBytesAll(sub.items, splat: usize))
         var n: usize = 0;
         var match = true;
-        // while (writer.write(sub.items) != std.Io.Writer.Error) {
-        while (writer.write(sub.items)) |_| {
-            // for (0..sub.items.len) |i| {
-            std.debug.print("\tBuffer length: {d}\n", .{buffer.len});
-            std.debug.print("\tBuffer state: {s}\n", .{buffer});
-            for (0..buffer.len) |i| {
-                if (buffer[i] == '?') {
-                    // get the index of the substring which maps to this buffer index
-                    // buf3 / sub2 = 1;
-                    // len(sub) * n
+        var stop = false;
+        while (buffer.appendSlice(allocator, sub.items)) |_| {
+            if (stop) {
+                break;
+            }
+            for (0..buffer.items.len) |i| {
+                if (i >= input.len) {
+                    std.debug.print("\tOverwrite: {s}\n", .{buffer.items[0..buffer.items.len]});
+                    match = std.mem.eql(u8, buffer.items[0..input.len], input);
+                    stop = true;
+                    break;
+                }
+                if (buffer.items[i] == '?') {
                     const sub_index = i % sub.items.len;
                     const input_at = input[i];
                     if (input_at != '?') {
-                        // sub[sub_index] = input_at;
                         sub.items[sub_index] = input_at;
                         for(0..n) |j| {
-                            buffer[j*sub_index] = input_at;
+                            buffer.items[j*sub_index] = input_at;
                         }
                     }
                 }
-                if (buffer[i] == input[i]) {
+                if (buffer.items[i] == input[i]) {
                     continue;
                 } else {
                     match = false;
@@ -96,9 +95,7 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
             }
             n += 1;
         } else |_| {
-            n += 1;
-            std.debug.print("\tOverwrite: {s}\n", .{buffer});
-            match = std.mem.eql(u8, buffer, input);
+            std.debug.print("OoM?\n", .{});
         }
 
         if (match) {
@@ -106,26 +103,8 @@ fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
             break;
         }
 
-        // attempt to write the substring N times
-        // const multiple = @as(u32, @intFromFloat(@ceil(@as(f32, @floatFromInt(buffer.len)) / @as(f32, @floatFromInt(end)))));
-        // std.debug.print("Substring: {s}, attempt repeat {d} times:\n", .{sub.items, multiple});
-        // writer.splatBytesAll(sub.items, multiple) catch {
-        //     std.debug.print("\tOverwrite: {s}\n", .{buffer});
-        // };
-
-        // const strings_match = check_match(buffer, input);
-        // if (std.mem.eql(u8, input, buffer)) {
-        // if (strings_match) {
-        //     std.debug.print("Found a hit: {s}\n", .{sub.items});
-        //     min_instruction_length = sub.items.len;
-        //     break;
-        // }
-
-        std.debug.print("\tEnd state: {s}\n", .{buffer});
-        // reset buffer
-        writer.end = 0;
-        // _ = writer.write(input) catch unreachable;
-        writer.flush() catch unreachable;
+        std.debug.print("\tEnd state: {s}\n", .{buffer.items});
+        buffer.clearRetainingCapacity();
     }
 
     return min_instruction_length;
