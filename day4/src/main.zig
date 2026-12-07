@@ -195,7 +195,7 @@ fn get_colors(input: []const u8, allocator: std.mem.Allocator) std.ArrayList(u8)
 
     for (0..input.len) |i| {
         const char = input[i];
-        if (char != '?' and !found.contains(char)) {
+        if (char != '?' and char > 96 and !found.contains(char)) {
             found.put(char, char) catch unreachable;
             colors.append(allocator, char) catch unreachable;
         }
@@ -221,7 +221,9 @@ fn get_distances(input: []const u8, colors: []const u8, color: u8, allocator: st
                 // std.debug.print("\t\tC1, C2: {c} - {c}\n", .{color, c});
                 // std.debug.print("\t\tStart, found: {d} - {d}\n", .{start, resolved_index});
                 // std.debug.print("\t\tDistance {c}->{c}: {d}\n", .{color, c, resolved_index - start});
-                distances.append(allocator, resolved_index - start) catch unreachable;
+                if (c != color or (resolved_index - start) != colors.len) {
+                    distances.append(allocator, resolved_index - start) catch unreachable;
+                }
                 i = resolved_index+1;
             } else {
                 break;
@@ -237,12 +239,6 @@ fn get_min_3(input: []const u8, allocator: std.mem.Allocator) usize {
 
     std.debug.print("Input: {s}\n", .{input});
     // o?y??r?
-    // oyr --> ory
-    // o?y??r?
-    // oryoryo
-    // oryr
-    // oryrory
-    //
     // 3 letters -- o, y, r
     // o -> y -- 2
     // y -> r -- 3
@@ -261,10 +257,24 @@ fn get_min_3(input: []const u8, allocator: std.mem.Allocator) usize {
     // y -> b -- 3
     // g -> b -- 1
     // Solution: 7
+    //
+    // o??v???y
+    // o -> v -- 3
+    // o -> y -- 7
+    // v -> y -- 4
+    //
+    // rgbrgbrgb
+    // if all colors have an equal distance to themselves, is that a valid min instruction?
+    // rgb??????
+    // r -> g -- 1
+    // r -> b -- 2
+    // g -> b -- 1
+    // just don't include distance to self?
 
     var colors = get_colors(input, allocator);
     defer colors.deinit(allocator);
 
+    std.debug.print("\tN colors: {d}\n", .{colors.items.len});
     if (colors.items.len <= 1) {
         return 1;
     }
@@ -276,17 +286,38 @@ fn get_min_3(input: []const u8, allocator: std.mem.Allocator) usize {
     
     for (input) |color| {
         if (color != '?' and !distances.contains(color)) {
-            var color_distances = get_distances(input, colors.items, color, allocator);
-            defer color_distances.deinit(allocator);
+            const color_distances = get_distances(input, colors.items, color, allocator);
+            std.debug.print("\tDistances for {c}:\n", .{color});
+            for (color_distances.items) |distance| {
+                std.debug.print("\t\t{d}\n", .{distance});
+            }
             distances.put(color, color_distances) catch unreachable;
         }
     }
 
-    for(1..input.len) |n| {
+    for(colors.items.len..input.len) |n| {
         var distance_iter = distances.valueIterator(); 
         var found = false;
+        std.debug.print("\tLooking for distance {d}\n", .{n});
+
+        if (n % colors.items.len == 0 and input[0] != '?') {
+            // need to go through all multiples of n and check if it works
+            var valid = true;
+            for (1..input.len/n) |i| {
+                if (input[n*i] != '?' and input[n*i] != input[0]) {
+                    std.debug.print("\t\tSkipping a multiple of colors length\n", .{});
+                    valid = false;
+                    break;
+                }
+            }
+            if (!valid) {
+                continue;
+            }
+        }
+
         while (distance_iter.next()) |color_distances| {
             for (color_distances.items) |distance| {
+                std.debug.print("\t\tFound distance {d}\n", .{distance});
                 if (n == distance) {
                     found = true;
                     break;
@@ -296,10 +327,19 @@ fn get_min_3(input: []const u8, allocator: std.mem.Allocator) usize {
                 break;
             }
         }
-        if (!found and n >= colors.items.len) {
+        if (!found) {
             min_instructions = n;
             break;
         }
+    }
+
+    if (min_instructions == 0) {
+        min_instructions = input.len;
+    }
+
+    var cleanup_iter = distances.valueIterator();
+    while (cleanup_iter.next()) |cleanup| {
+        cleanup.deinit(allocator);
     }
 
     return min_instructions;
@@ -326,7 +366,8 @@ pub fn main(init: std.process.Init) u8 {
     while (input.lines.next()) |line| {
         if (line.len > 1) {
             num_barcodes += 1;
-            const num_instructions = get_min_instructions(line, allocator);
+            // const num_instructions = get_min_instructions(line, allocator);
+            const num_instructions = get_min_3(line, allocator);
             std.debug.print("\tNum instructions: {d}\n", .{num_instructions});
             total_instructions += num_instructions;
         }
@@ -342,8 +383,6 @@ test "part1_1" {
     const input = "rgbrgbrgbr";
 
     const allocator = std.testing.allocator;
-    // const instruction_length = find_repeater(input, allocator);
-    // const instruction_length = get_min_instructions(input, allocator);
     const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
@@ -355,8 +394,6 @@ test "part1_2" {
     const input = "o??v???y";
 
     const allocator = std.testing.allocator;
-    // const instruction_length = find_repeater(input, allocator);
-    // const instruction_length = get_min_instructions(input, allocator);
     const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
@@ -368,8 +405,6 @@ test "part1_3" {
     const input = "r?vy?gb?";
 
     const allocator = std.testing.allocator;
-    // const instruction_length = find_repeater(input, allocator);
-    // const instruction_length = get_min_instructions(input, allocator);
     const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
@@ -380,32 +415,7 @@ test "part1_3" {
 test "part1_4" {
     const input = "???y?b?";
 
-    // ???y?b? --> yb
-    // ybybyby -> fail at 3
-    // yby
-    // ???y?b?
-    // ybyybyy -> fail at 4
-    // ybyb
-    // ???y?b?
-    // ybybyby
-    //
-    // ???y?b? --> yb
-    // ybybyby
-    //
-    // ???y?b? --> yb
-    // ybybyby -> fail at 3, 7 % 2 == 1
-    // yb | yb | yb | yb
-    // yyb
-    // ???y?b?
-    // yybyyby
-    // 
-    // how to tell when I should insert?
-    // match_length = 2
-    // (match_length / 2) % 2 =
-
     const allocator = std.testing.allocator;
-    // const instruction_length = find_repeater(input, allocator);
-    // const instruction_length = get_min_instructions(input, allocator);
     const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
@@ -417,8 +427,6 @@ test "part1_5" {
     const input = "??vy??r";
 
     const allocator = std.testing.allocator;
-    // const instruction_length = find_repeater(input, allocator);
-    // const instruction_length = get_min_instructions(input, allocator);
     const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
@@ -430,11 +438,81 @@ test "part1_6" {
     const input = "o?y??r?";
 
     const allocator = std.testing.allocator;
-    // const instruction_length = find_repeater(input, allocator);
-    // const instruction_length = get_min_instructions(input, allocator);
     const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
     try std.testing.expect(instruction_length == 4);
 }
+
+test "part1_7" {
+    const input = "y??y???";
+
+    const allocator = std.testing.allocator;
+    const instruction_length = get_min_3(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 1);
+}
+
+test "part1_8" {
+    const input = "y???g??";
+    
+    // y???g?? -- 2?
+    // ygygygy -- wrong
+    // yggyggy -- should be 3
+    //
+    // can the answer not be a factor of a distance (other than 1)?
+    //  nope, many correct solutions use this
+    // gotta be something with the distance between y and g...
+    // no multiple of the number of colors > 1?
+
+    const allocator = std.testing.allocator;
+    const instruction_length = get_min_3(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 3);
+}
+
+test "part1_9" {
+    const input = "o?rr";
+
+    const allocator = std.testing.allocator;
+    const instruction_length = get_min_3(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 4);
+}
+
+test "part1_10" {
+    const input = "roy??";
+
+    const allocator = std.testing.allocator;
+    const instruction_length = get_min_3(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 3);
+}
+
+// ??vy??r -- 5?
+// by?ryr -- 6?
+// ????ryo -- 3
+// ryoryor
+// yoryory
+// oryoryo *
+// br??oyy -- 7?
+// ??goybv? -- 5?
+// bvgoybvg *
+// ?b?o?y? -- 3?
+// obyobyo *
+// grbo -- 4
+// ?v?r? -- 3
+// ?b?yoy? -- 5?
+// yboyoyb -- yboyo
+// ?o?v???b -- 3? Think this one is wrong
+// vobvobvo -- vob
+// bovbovbo
