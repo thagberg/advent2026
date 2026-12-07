@@ -1,6 +1,12 @@
 const std = @import("std");
-const argParser = @import("argParser");
-const file_util = @import("file_util");
+const argParser = @import("args");
+const file_util = @import("file-util");
+
+const Options = struct {
+    input: ?[] const u8 = null,
+    verbose: bool = false,
+    part: u8 = 1
+};
 
 fn check_match(l: []const u8, r: []const u8) bool {
     if (l.len != r.len) {
@@ -15,7 +21,7 @@ fn check_match(l: []const u8, r: []const u8) bool {
     // just go back to using std.mem.eql
 
     for (0..l.len) |i| {
-        if (l[i] == '?' or r[i] == '?') {
+        if (r[i] == '?') {
             continue;
         }
         if (l[i] != r[i]) {
@@ -31,13 +37,50 @@ fn get_start_string(input: []const u8, allocator: std.mem.Allocator) std.ArrayLi
     var found: std.AutoHashMap(u8, u8) = .init(allocator);
     defer found.deinit();
 
+    var lead: usize = 0;
+    var lead_done = false;
     for(0..input.len) |i| {
         const char = input[i];
-        if (char != '?' and !found.contains(char)) {
+        if (char == '?' and !lead_done) {
+            lead += 1; 
+        } else if (char != '?' and !found.contains(char)) {
+            lead_done = true;
             found.put(char, char) catch unreachable;
             start.append(allocator, char) catch unreachable;
         }
     }
+
+    // "??vy??r"
+    // v is the first color found, but can't be the first in the substring
+    // because there are 2 leading wildcards but 3 colors in the substring
+    // vyr --> yrv
+    //
+    // o?y??r?
+    // oyr --> ory
+    // o?y??r?
+    // oryoryo
+    // oryr
+    // oryrory
+    //
+    // 3 leters -- o, y, r
+    // o -> y -- 2
+    // y -> r -- 3
+    // o -> r -- 5
+    if (lead_done and lead > 0 and lead < start.items.len and input[lead] == start.items[0]) {
+        std.debug.print("Rearranging\n", .{});
+        std.debug.print("\tLeading wildcards: {d}\n", .{lead});
+        std.debug.print("\tLead color: {c}\n", .{input[lead]});
+        // const start_index = std.mem.indexOfScalar(u8, start.items, input[lead]).?;
+
+        // const start_color = start.orderedRemove(start_index);
+        // start.insert(allocator, 0, start_color) catch unreachable;
+        const start_color = start.orderedRemove(0);
+        start.append(allocator, start_color) catch unreachable;
+        // start.insert(allocator, start_index, start_color) catch unreachable;
+    }
+    // if (lead_done and input[lead+1] != start.items[0]) {
+    //     start.insert(allocator, 0, input[lead+1]);
+    // }
 
     return start;
 }
@@ -47,6 +90,9 @@ fn get_min_instructions(input: []const u8, allocator: std.mem.Allocator) usize {
     var min_length: usize = 0;
     var sub = get_start_string(input, allocator);
     defer sub.deinit(allocator);
+    if (sub.items.len == 0 or sub.items.len == 1) {
+        return 1;
+    }
 
     var buffer: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, input.len) catch unreachable;
     defer buffer.deinit(allocator);
@@ -94,11 +140,39 @@ fn get_min_instructions(input: []const u8, allocator: std.mem.Allocator) usize {
             if (buffer.items[i] != input[i]) {
                 if (input[i] != '?') {
                     std.debug.print("\t\tMiss at {d}\n", .{i});
+                    std.debug.print("\t\t\t{c} != {c}\n", .{buffer.items[i], input[i]});
                     // buffer.insert(allocator, i, input[i]) catch unreachable;
-                    if (sub_index == 0 and i < sub.items.len) {
-                        sub.insert(allocator, sub_index, input[i]) catch unreachable;
+                    if (i < sub.items.len-1) {
+                        std.debug.print("\t\t\tInsert {c} at {d}\n", .{input[i], i});
+                        sub.insert(allocator, i, input[i]) catch unreachable;
+                        if (sub.items[i] != input[i]) {
+                            unreachable;
+                        }
+                    // } else if (i == sub.items.len-1) {
+                    //
                     } else {
-                        sub.append(allocator, input[i]) catch unreachable;
+
+                        buffer.insert(allocator, sub_index, input[i]) catch unreachable; 
+                        const end_index = @min(sub.items.len+1, input.len);
+                        if (check_match(buffer.items[0..end_index], input[0..end_index])) {
+                            std.debug.print("\t\t\tTest Insert {c} at {d}\n", .{input[i], sub_index});
+                            sub.insert(allocator, sub_index, input[i]) catch unreachable;
+                        } else {
+                            sub.append(allocator, input[i]) catch unreachable;
+                        }
+
+                        // match_length = 2
+                        // (match_length / 2) % 2 =
+                        // const insert = (i / sub.items.len) % sub.items.len;
+                        // if (sub_index == 0) {
+                        //     sub.append(allocator, input[i]) catch unreachable;
+                        // } else {
+                        //     std.debug.print("\t\t\tTest Insert {c} at {d}\n", .{input[i], sub_index});
+                        //     sub.insert(allocator, sub_index, input[i]) catch unreachable;
+                        // }
+                        
+                        // std.debug.print("\t\t\tInsert {c} at {d}\n", .{input[i], });
+                        // sub.insert(allocator, i, input[i]) catch unreachable;
                     }
                     // match_length = i+1;
                     match = false;
@@ -125,113 +199,42 @@ fn get_min_instructions(input: []const u8, allocator: std.mem.Allocator) usize {
     return min_length;
 }
 
-// fn find_repeater(input: []const u8, allocator: std.mem.Allocator) []u8 {
-fn find_repeater(input: []const u8, allocator: std.mem.Allocator) usize {
-    std.debug.print("Input buffer: {s}\n", .{input});
-    std.debug.print("Input length: {d}\n", .{input.len});
+fn get_min_3(input: []const u8) usize {
+    var min_instructions = 0;
 
-    var buffer: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, input.len) catch unreachable;
-    defer buffer.deinit(allocator);
-
-    // find the largest repeating substring of the input 
-    var sub: std.ArrayList(u8) = std.ArrayList(u8).initCapacity(allocator, input.len) catch unreachable;
-    defer sub.deinit(allocator);
-
-    // how to handle wildcards?
-    // Instead of using std.mem.eql to compare strings, compare per character
-    // and ignore mismatches if that character is a ?
-    
-    // get substring
-    // attempt to match substring character-by-character
-    // if sub character is a wildcard, check input character at that index
-    //      -- also look back to see if cached wildcard was seen? Might not need to
-    // if not a wildcard, overwrite wildcard with input character
-    // if both are a wildcard, keep going
-   
-    
-    var min_instruction_length: usize = std.math.maxInt(usize);
-    for (1..input.len) |end| {
-        // clear old substring
-        sub.clearRetainingCapacity();
-
-        // set new substring
-        sub.appendSliceAssumeCapacity(input[0..end]);
-        std.debug.print("Subbed buffer: {s}\n", .{input[0..end]});
-
-        var n: usize = 1;
-        var match = true;
-        var stop = false;
-        while (buffer.appendSlice(allocator, sub.items)) |_| {
-            if (stop) {
-                break;
-            }
-            std.debug.print("\tBuffer state: {s}\n", .{buffer.items});
-            for (0..buffer.items.len) |i| {
-                if (i >= input.len) {
-                    std.debug.print("\tOverwrite: {s}\n", .{buffer.items[0..buffer.items.len]});
-                    match = std.mem.eql(u8, buffer.items[0..input.len], input);
-                    stop = true;
-                    break;
-                }
-                const input_at = input[i];
-                const buffer_at = buffer.items[i];
-                if (buffer_at == '?' or input_at == '?') {
-                    if (buffer_at == '?') {
-                        std.debug.print("\t\tFound wildcard in buffer at {d} -- {s}\n", .{i, buffer.items});
-                    }
-                    if (input_at == '?') {
-                        std.debug.print("\t\tFound wildcard in input at {d} -- {s}\n", .{i, input});
-                    }
-                    const sub_index = i % sub.items.len;
-                    // if (input_at != '?') {
-                    if (buffer_at != input_at) {
-                        if (sub.items[sub_index] == '?') {
-                            const good_color = if (buffer_at == '?') input_at else buffer_at;
-                            std.debug.print("\t\tNeed to rewrite wildcard at sub {d} with {c}\n", .{sub_index, good_color});
-                            sub.items[sub_index] = good_color;
-                            std.debug.print("\tNew sub: {s}\n", .{sub.items});
-                            for(0..n) |j| {
-                                buffer.items[j*sub.items.len + sub_index] = good_color;
-                            }
-                        } else if (input_at == '?') {
-                            std.debug.print("\t\tJust keep going?\n", .{}); 
-                        }else {
-                            std.debug.print("\t\tNo available wildcard in substring at index {d}\n", .{sub_index});
-                            match = false;
-                            stop = true;
-                            break;
-                        }
-                    }
-                }
-                if (buffer.items[i] == input[i] or input[i] == '?') {
-                    continue;
-                } else {
-                    match = false;
-                    stop = true;
-                    break;
-                }
-            }
-            if (!match) {
-                break;
-            }
-            n += 1;
-        } else |_| {
-            std.debug.print("OoM?\n", .{});
-        }
-
-        if (match) {
-            min_instruction_length = sub.items.len;
-            break;
-        }
-
-        std.debug.print("\tEnd state: {s}\n", .{buffer.items});
-        buffer.clearRetainingCapacity();
-    }
-
-    return min_instruction_length;
+    return min_instructions;
 }
 
-pub fn main(_: std.process.Init) u8 {
+pub fn main(init: std.process.Init) u8 {
+    const io = init.io;
+    const allocator = init.gpa;
+    // defer _ = allocator.deinit();
+
+    const options = argParser.parseForCurrentProcess(Options, init, .print) catch return 1;
+    defer options.deinit();
+
+    const inputPath = options.options.input.?;
+    var input = file_util.getLinesFromFile(
+        inputPath,
+        io,
+        allocator
+    );
+    defer allocator.free(input.raw);
+
+    var total_instructions: usize = 0;
+    var num_barcodes: usize = 0;
+    while (input.lines.next()) |line| {
+        if (line.len > 1) {
+            num_barcodes += 1;
+            const num_instructions = get_min_instructions(line, allocator);
+            std.debug.print("\tNum instructions: {d}\n", .{num_instructions});
+            total_instructions += num_instructions;
+        }
+    }
+
+    std.debug.print("Barcodes created: {d}\n", .{num_barcodes});
+    std.debug.print("Solution: {d}\n", .{total_instructions});
+
     return 0;
 }
 
@@ -269,4 +272,63 @@ test "part1_3" {
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
     try std.testing.expect(instruction_length == 7);
+}
+
+test "part1_4" {
+    const input = "???y?b?";
+
+    // ???y?b? --> yb
+    // ybybyby -> fail at 3
+    // yby
+    // ???y?b?
+    // ybyybyy -> fail at 4
+    // ybyb
+    // ???y?b?
+    // ybybyby
+    //
+    // ???y?b? --> yb
+    // ybybyby
+    //
+    // ???y?b? --> yb
+    // ybybyby -> fail at 3, 7 % 2 == 1
+    // yb | yb | yb | yb
+    // yyb
+    // ???y?b?
+    // yybyyby
+    // 
+    // how to tell when I should insert?
+    // match_length = 2
+    // (match_length / 2) % 2 =
+
+    const allocator = std.testing.allocator;
+    // const instruction_length = find_repeater(input, allocator);
+    const instruction_length = get_min_instructions(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 3);
+}
+
+test "part1_5" {
+    const input = "??vy??r";
+
+    const allocator = std.testing.allocator;
+    // const instruction_length = find_repeater(input, allocator);
+    const instruction_length = get_min_instructions(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 5);
+}
+
+test "part1_6" {
+    const input = "o?y??r?";
+
+    const allocator = std.testing.allocator;
+    // const instruction_length = find_repeater(input, allocator);
+    const instruction_length = get_min_instructions(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 4);
 }
