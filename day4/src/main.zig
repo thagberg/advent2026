@@ -128,8 +128,6 @@ fn get_min_3(input: []const u8, allocator: std.mem.Allocator) usize {
         return 1;
     }
 
-    std.debug.print("\tColors: {s}\n", .{colors.items});
-
     var distances: std.AutoHashMap(u8, std.ArrayList(usize)) = .init(allocator);
     defer distances.deinit();
     
@@ -143,11 +141,9 @@ fn get_min_3(input: []const u8, allocator: std.mem.Allocator) usize {
     for(colors.items.len..input.len) |n| {
         var distance_iter = distances.valueIterator(); 
         var found = false;
-        std.debug.print("\tLooking for distance {d}\n", .{n});
 
         while (distance_iter.next()) |color_distances| {
             for (color_distances.items) |distance| {
-                std.debug.print("\t\tFound distance {d}\n", .{distance});
                 if (n == distance) {
                     found = true;
                     break;
