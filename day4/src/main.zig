@@ -55,17 +55,6 @@ fn get_start_string(input: []const u8, allocator: std.mem.Allocator) std.ArrayLi
     // because there are 2 leading wildcards but 3 colors in the substring
     // vyr --> yrv
     //
-    // o?y??r?
-    // oyr --> ory
-    // o?y??r?
-    // oryoryo
-    // oryr
-    // oryrory
-    //
-    // 3 leters -- o, y, r
-    // o -> y -- 2
-    // y -> r -- 3
-    // o -> r -- 5
     if (lead_done and lead > 0 and lead < start.items.len and input[lead] == start.items[0]) {
         std.debug.print("Rearranging\n", .{});
         std.debug.print("\tLeading wildcards: {d}\n", .{lead});
@@ -199,8 +188,119 @@ fn get_min_instructions(input: []const u8, allocator: std.mem.Allocator) usize {
     return min_length;
 }
 
-fn get_min_3(input: []const u8) usize {
-    var min_instructions = 0;
+fn get_colors(input: []const u8, allocator: std.mem.Allocator) std.ArrayList(u8) {
+    var colors: std.ArrayList(u8) = .empty;
+    var found: std.AutoHashMap(u8, u8) = .init(allocator);
+    defer found.deinit();
+
+    for (0..input.len) |i| {
+        const char = input[i];
+        if (char != '?' and !found.contains(char)) {
+            found.put(char, char) catch unreachable;
+            colors.append(allocator, char) catch unreachable;
+        }
+    }
+
+    return colors;
+}
+
+fn get_distances(input: []const u8, colors: []const u8, color: u8, allocator: std.mem.Allocator) std.ArrayList(usize) {
+    var distances: std.ArrayList(usize) = .empty;
+
+    const start: usize = std.mem.findScalar(u8, input, color).?;
+    for (colors) |c| {
+        if (c == '?') {
+            continue;
+        }
+
+        var i: usize = start+1;
+        while (i < input.len) {
+            const found = std.mem.findScalar(u8, input[i..input.len], c);
+            if (found) |found_at| {
+                const resolved_index = found_at + i;
+                // std.debug.print("\t\tC1, C2: {c} - {c}\n", .{color, c});
+                // std.debug.print("\t\tStart, found: {d} - {d}\n", .{start, resolved_index});
+                // std.debug.print("\t\tDistance {c}->{c}: {d}\n", .{color, c, resolved_index - start});
+                distances.append(allocator, resolved_index - start) catch unreachable;
+                i = resolved_index+1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    return distances;
+}
+
+fn get_min_3(input: []const u8, allocator: std.mem.Allocator) usize {
+    var min_instructions: usize = 0;
+
+    std.debug.print("Input: {s}\n", .{input});
+    // o?y??r?
+    // oyr --> ory
+    // o?y??r?
+    // oryoryo
+    // oryr
+    // oryrory
+    //
+    // 3 letters -- o, y, r
+    // o -> y -- 2
+    // y -> r -- 3
+    // o -> r -- 5
+    // Solution: 4
+    //
+    // r?vy?gb?
+    // r -> v -- 2
+    // r -> y -- 3
+    // r -> g -- 5
+    // r -> b -- 6
+    // v -> y -- 1
+    // v -> g -- 3
+    // v -> b -- 4
+    // y -> g -- 2
+    // y -> b -- 3
+    // g -> b -- 1
+    // Solution: 7
+
+    var colors = get_colors(input, allocator);
+    defer colors.deinit(allocator);
+
+    if (colors.items.len <= 1) {
+        return 1;
+    }
+
+    std.debug.print("\tColors: {s}\n", .{colors.items});
+
+    var distances: std.AutoHashMap(u8, std.ArrayList(usize)) = .init(allocator);
+    defer distances.deinit();
+    
+    for (input) |color| {
+        if (color != '?' and !distances.contains(color)) {
+            var color_distances = get_distances(input, colors.items, color, allocator);
+            defer color_distances.deinit(allocator);
+            distances.put(color, color_distances) catch unreachable;
+        }
+    }
+
+    for(1..input.len) |n| {
+        var distance_iter = distances.valueIterator(); 
+        var found = false;
+        while (distance_iter.next()) |color_distances| {
+            for (color_distances.items) |distance| {
+                if (n == distance) {
+                    found = true;
+                    break;
+                } 
+            }
+            if (found) {
+                break;
+            }
+        }
+        if (!found and n >= colors.items.len) {
+            min_instructions = n;
+            break;
+        }
+    }
 
     return min_instructions;
 }
@@ -243,7 +343,8 @@ test "part1_1" {
 
     const allocator = std.testing.allocator;
     // const instruction_length = find_repeater(input, allocator);
-    const instruction_length = get_min_instructions(input, allocator);
+    // const instruction_length = get_min_instructions(input, allocator);
+    const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
@@ -255,7 +356,8 @@ test "part1_2" {
 
     const allocator = std.testing.allocator;
     // const instruction_length = find_repeater(input, allocator);
-    const instruction_length = get_min_instructions(input, allocator);
+    // const instruction_length = get_min_instructions(input, allocator);
+    const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
@@ -267,7 +369,8 @@ test "part1_3" {
 
     const allocator = std.testing.allocator;
     // const instruction_length = find_repeater(input, allocator);
-    const instruction_length = get_min_instructions(input, allocator);
+    // const instruction_length = get_min_instructions(input, allocator);
+    const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
@@ -302,7 +405,8 @@ test "part1_4" {
 
     const allocator = std.testing.allocator;
     // const instruction_length = find_repeater(input, allocator);
-    const instruction_length = get_min_instructions(input, allocator);
+    // const instruction_length = get_min_instructions(input, allocator);
+    const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
@@ -314,7 +418,8 @@ test "part1_5" {
 
     const allocator = std.testing.allocator;
     // const instruction_length = find_repeater(input, allocator);
-    const instruction_length = get_min_instructions(input, allocator);
+    // const instruction_length = get_min_instructions(input, allocator);
+    const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
@@ -326,7 +431,8 @@ test "part1_6" {
 
     const allocator = std.testing.allocator;
     // const instruction_length = find_repeater(input, allocator);
-    const instruction_length = get_min_instructions(input, allocator);
+    // const instruction_length = get_min_instructions(input, allocator);
+    const instruction_length = get_min_3(input, allocator);
 
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
