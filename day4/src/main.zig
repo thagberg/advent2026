@@ -1,6 +1,7 @@
 const std = @import("std");
 const argParser = @import("args");
 const file_util = @import("file-util");
+const mvzr = @import("mvzr");
 
 const Options = struct {
     input: ?[] const u8 = null,
@@ -191,15 +192,28 @@ pub fn main(init: std.process.Init) u8 {
 
     var total_instructions: usize = 0;
     var num_barcodes: usize = 0;
-    while (input.lines.next()) |line| {
-        if (line.len > 1) {
-            num_barcodes += 1;
-            // const num_instructions = get_min_instructions(line, allocator);
-            const clean_line = std.mem.trimEnd(u8, std.mem.trimEnd(u8, line, "\n"), "\r");
-            const num_instructions = get_min_3(clean_line, allocator);
-            std.debug.print("\tNum instructions: {d}\n", .{num_instructions});
-            total_instructions += num_instructions;
+    var one_line: std.ArrayList(u8) = .empty;
+    defer one_line.deinit(allocator);
+    if (options.options.part == 1) {
+        while (input.lines.next()) |line| {
+            if (line.len > 1) {
+                num_barcodes += 1;
+                // const num_instructions = get_min_instructions(line, allocator);
+                const clean_line = std.mem.trimEnd(u8, std.mem.trimEnd(u8, line, "\n"), "\r");
+                const num_instructions = get_min_3(clean_line, allocator);
+                std.debug.print("\tNum instructions: {d}\n", .{num_instructions});
+                total_instructions += num_instructions;
+            }
         }
+    } else {
+        while (input.lines.next()) |line| {
+            if (line.len > 1) {
+                const clean_line = std.mem.trimEnd(u8, std.mem.trimEnd(u8, line, "\n"), "\r");
+                one_line.appendSlice(allocator, clean_line[0..clean_line.len]) catch unreachable;
+            }
+        }
+        num_barcodes = 1;
+        total_instructions = get_min_3(one_line.items, allocator);
     }
 
     std.debug.print("Barcodes created: {d}\n", .{num_barcodes});
@@ -471,4 +485,15 @@ test "part1_24" {
     std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
 
     try std.testing.expect(instruction_length == 6);
+}
+
+test "part2_1" {
+    const input = "rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r";
+
+    const allocator = std.testing.allocator;
+    const instruction_length = get_min_3(input, allocator);
+
+    std.debug.print("Minimum instruction length: {d}\n", .{instruction_length});
+
+    try std.testing.expect(instruction_length == 16);
 }

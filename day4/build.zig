@@ -19,6 +19,7 @@ pub fn build(b: *std.Build) void {
 
     exe.root_module.addImport("args", b.dependency("args", .{ .target = target, .optimize = optimize }).module("args"));
     exe.root_module.addImport("file-util", file_util);
+    exe.root_module.addImport("mvzr", b.dependency("mvzr", .{ .target = target, .optimize = optimize }).module("mvzr"));
 
     const run_exe = b.addRunArtifact(exe);
     // if (b.args) |args| {
