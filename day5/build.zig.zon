@@ -11,7 +11,7 @@
             .hash = "mvzr-0.3.13-ZSOky_N2AQB5r46kRiE1qakDy1N2u8PfnIR1ht2OkPsw",
         },
     },
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.0",
     .paths = .{""},
     .fingerprint = 0x745b18c3b6ed42fd,
 }
