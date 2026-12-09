@@ -54,7 +54,11 @@ const AppendButton = struct {
     pub fn call(self: *const AppendButton, display: *[display_len]u8) void {
         const len = getRealDisplayLen(display.*);
         const start = if (len == 0) 0 else len;
-        _ = std.mem.print(display.*[start..display_len], "{d}", .{self.operand}) catch unreachable;
+        _ = std.mem.print(display.*[start..display_len], "{c}", .{self.operand}) catch unreachable;
+    }
+
+    pub fn debug(self: *const AppendButton) void {
+        std.debug.print("Append: {c}", .{self.operand});
     }
 };
 
@@ -69,12 +73,17 @@ const MultiplyButton = struct {
         const len = getRealDisplayLen(display.*);
         var display_val = std.fmt.parseInt(u64, display[0..len], 10) catch unreachable;
         @memset(display[0..len], 0);
-        display_val *= self.operand;
+        const op_val = self.operand - '0';
+        display_val *= op_val;
         const new_display = std.mem.print(display, "{d}", .{display_val}) catch unreachable;
         if (new_display.len == 0) {
             std.debug.print("Failed to write out new display\n", .{});
             unreachable;
         }
+    }
+
+    pub fn debug(self: *const MultiplyButton) void {
+        std.debug.print("Multiply: {c}", .{self.operand});
     }
 };
 
@@ -90,12 +99,17 @@ const DivideButton = struct {
         const len = getRealDisplayLen(display.*);
         var display_val = std.fmt.parseInt(u64, display[0..len], 10) catch unreachable;
         @memset(display[0..len], 0);
-        display_val /= self.operand;
+        const op_val = self.operand - '0';
+        display_val /= op_val;
         const new_display = std.mem.print(display, "{d}", .{display_val}) catch unreachable;
         if (new_display.len == 0) {
             std.debug.print("Failed to write out new display\n", .{});
             unreachable;
         }
+    }
+
+    pub fn debug(self: *const DivideButton) void {
+        std.debug.print("Divide: {c}", .{self.operand});
     }
 };
 
@@ -109,9 +123,15 @@ const BackspaceButton = struct {
         const len = getRealDisplayLen(display.*);
         if (len == 0) {
             std.debug.print("Can't backspace\n", .{});
+        } else if (len == 1){
+            display[0] = '0';
         } else {
             display[len-1] = 0;
         }
+    }
+
+    pub fn debug(_: *const BackspaceButton) void {
+        std.debug.print("Backspace", .{});
     }
 };
 
@@ -131,6 +151,10 @@ const OctButton = struct {
             unreachable;
         }
     }
+
+    pub fn debug(_: *const OctButton) void {
+        std.debug.print("Oct", .{});
+    }
 };
 
 const ReplaceButton = struct {
@@ -148,6 +172,10 @@ const ReplaceButton = struct {
             display[start+i] = self.right; 
             start = i+1;
         }
+    }
+
+    pub fn debug(self: *const ReplaceButton) void {
+        std.debug.print("Replace: {c}->{c}\n", .{self.left, self.right});
     }
 };
 
@@ -167,6 +195,17 @@ const Button = union(enum) {
             .oct => |o| o.call(display),
             .replace => |r| r.call(display),
             .backspace => |b| b.call(display)
+        }
+    }
+
+    pub fn debug(self: *const Button) void {
+        switch(self.*) {
+            .append => |a| a.debug(),
+            .multiply => |m| m.debug(),
+            .divide => |d| d.debug(),
+            .oct => |o| o.debug(),
+            .replace => |r| r.debug(),
+            .backspace => |b| b.debug()
         }
     }
 };
@@ -213,7 +252,7 @@ fn getActionButton(input: []const u8, map: *ButtonMap) void {
         map.put(button.hash(), Button{.divide = button}) catch unreachable;
     } else if (multiply_match) |resolved| {
         const button = MultiplyButton{
-            .operand = resolved.slice[0]
+            .operand = resolved.slice[1]
         };
         map.put(button.hash(), Button{.multiply = button}) catch unreachable;
     } else if (append_match) |resolved| {
@@ -304,7 +343,7 @@ pub fn main(init: std.process.Init) u8 {
     // how to find all valid 1-3 button combinations
     // can't start with oct, backspace, or replace (or at least there's no point)
     var first_iter = button_map.iterator();
-    const first_allowed: u16 = @intFromEnum(ButtonType.append);
+    // const first_allowed: u16 = @intFromEnum(ButtonType.append);
 // const ButtonType = enum(u16) {
 //     append = 1,
 //     multiply = 2,
@@ -313,53 +352,75 @@ pub fn main(init: std.process.Init) u8 {
 //     oct = 5,
 //     replace = 6
 // };
+    var visited: std.AutoHashMap(u64, bool) = .init(allocator);
+    defer visited.deinit();
     var sum: u64 = 0;
     while (first_iter.next()) |first_entry| {
         const first_key: u64 = first_entry.key_ptr.*;
-        // const first_type: ButtonType = @enumFromInt(first_key >> 16);
-        const first_type = first_key >> 16;
-        if (first_type & first_allowed == 0) {
+        const first_type: ButtonType = @enumFromInt(first_key >> 16);
+        // const first_type = first_key >> 16;
+        if (first_type != ButtonType.append) {
+        // if (first_type & first_allowed == 0) {
+            std.debug.print("Disallowed first button\n", .{});
             continue;
         }
         const first_button = first_entry.value_ptr.*;
         var second_iter = button_map.iterator();
         while (second_iter.next()) |second_entry| {
-            // const second_key: u64 = second_entry.key_ptr.*;
+            const second_key: u64 = second_entry.key_ptr.*;
             // const second_type: ButtonType = @enumFromInt(second_key >> 16);
             const second_button = second_entry.value_ptr.*;
-
             var third_iter = button_map.iterator();
             while (third_iter.next()) |third_entry| {
-                // const third_key: u64 = third_entry.key_ptr.*;
+                const third_key: u64 = third_entry.key_ptr.*;
                 // const third_type: ButtonType = @enumFromInt(third_key >> 16);
                 const third_button = third_entry.value_ptr.*;
 
-                var third_display: [display_len]u8 = @splat(0);
-                third_display[0] = '0';
-                std.debug.print("Initial display: {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
-                first_button.call(&third_display);
-                std.debug.print("After first: {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
-                second_button.call(&third_display);
-                std.debug.print("After second: {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
-                third_button.call(&third_display);
-                std.debug.print("After third: {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
-                const third_val = std.fmt.parseInt(u64, third_display[0..getRealDisplayLen(third_display)], 10) catch unreachable;
-                sum += third_val;
+                const combo_key_3 = third_key | second_key | first_key;
+                if (!visited.contains(combo_key_3)) {
+                    var third_display: [display_len]u8 = @splat(0);
+                    third_display[0] = '0';
+                    first_button.call(&third_display);
+                    second_button.call(&third_display);
+                    third_button.call(&third_display);
+                    // first_button.debug();
+                    // std.debug.print(" - ", .{});
+                    // second_button.debug();
+                    // std.debug.print(" - ", .{});
+                    // third_button.debug();
+                    // std.debug.print(" = {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
+                    const third_val = std.fmt.parseInt(u64, third_display[0..getRealDisplayLen(third_display)], 10) catch unreachable;
+                    sum += third_val;
+                    visited.put(combo_key_3, true) catch unreachable;
+                }
             }
 
-            var second_display: [display_len]u8 = @splat(0);
-            second_display[0] = '0';
-            first_button.call(&second_display);
-            second_button.call(&second_display);
-            const second_val = std.fmt.parseInt(u64, second_display[0..getRealDisplayLen(second_display)], 10) catch unreachable;
-            sum += second_val;
+            const combo_key_2 = second_key | first_key;
+            if (!visited.contains(combo_key_2)) {
+                var second_display: [display_len]u8 = @splat(0);
+                second_display[0] = '0';
+                first_button.call(&second_display);
+                second_button.call(&second_display);
+                // first_button.debug();
+                // std.debug.print(" - ", .{});
+                // second_button.debug();
+                // std.debug.print(" = {s}\n", .{second_display[0..getRealDisplayLen(second_display)]});
+                const second_val = std.fmt.parseInt(u64, second_display[0..getRealDisplayLen(second_display)], 10) catch unreachable;
+                sum += second_val;
+                visited.put(combo_key_2, true) catch unreachable;
+            }
         }
 
-        var first_display: [display_len]u8 = @splat(0);
-        first_display[0] = '0';
-        first_button.call(&first_display);
-        const first_val = std.fmt.parseInt(u64, first_display[0..getRealDisplayLen(first_display)], 10) catch unreachable;
-        sum += first_val;
+        if (!visited.contains(first_key)) {
+            var first_display: [display_len]u8 = @splat(0);
+            first_display[0] = '0';
+            first_button.call(&first_display);
+            // first_button.debug();
+            // std.debug.print(" = {s}\n", .{first_display[0..getRealDisplayLen(first_display)]});
+            const first_val = std.fmt.parseInt(u64, first_display[0..getRealDisplayLen(first_display)], 10) catch unreachable;
+            sum += first_val;
+            visited.put(first_key, true) catch unreachable;
+        }
     }
 
     std.debug.print("Solution: {d}\n", .{sum});
@@ -370,7 +431,7 @@ pub fn main(init: std.process.Init) u8 {
 test "append_test" {
     var display: [display_len]u8 = @splat(0);
     const append = AppendButton{
-        .operand = 5
+        .operand = '5'
     };
 
     append.call(&display);
@@ -383,10 +444,10 @@ test "append_test" {
 test "multiply_test" {
     var display: [display_len]u8 = @splat(0);
     const multiply = MultiplyButton{
-        .operand = 8
+        .operand = '8'
     };
     const append = AppendButton{
-        .operand = 7
+        .operand = '7'
     };
     append.call(&display);
 
@@ -398,16 +459,20 @@ test "multiply_test" {
 test "divide_test" {
     var display: [display_len]u8 = @splat(0);
     const append = AppendButton{
-        .operand = 25
+        .operand = '2'
+    };
+    const append2 = AppendButton{
+        .operand = '5'
     };
     const divide_5 = DivideButton{
-        .operand = 5
+        .operand = '5'
     };
     const divide_3 = DivideButton{
-        .operand = 3
+        .operand = '3'
     };
 
     append.call(&display);
+    append2.call(&display);
 
     divide_5.call(&display);
     var display_val = std.fmt.parseInt(u64, display[0..getRealDisplayLen(display)], 10) catch unreachable;
@@ -421,7 +486,10 @@ test "divide_test" {
 test "backspace_test" {
     var display: [display_len]u8 = @splat(0);
     const append = AppendButton{
-        .operand = 25
+        .operand = '2'
+    };
+    const append2 = AppendButton{
+        .operand = '5'
     };
     const backspace = BackspaceButton{ };
 
@@ -431,6 +499,7 @@ test "backspace_test" {
     try std.testing.expect(getRealDisplayLen(display) == 0);
 
     append.call(&display);
+    append2.call(&display);
     try std.testing.expect(getRealDisplayLen(display) == 2);
     backspace.call(&display);
     try std.testing.expect(getRealDisplayLen(display) == 1);
@@ -441,11 +510,19 @@ test "backspace_test" {
 test "oct_test" {
     var display: [display_len]u8 = @splat(0);
     const append = AppendButton{
-        .operand = 123
+        .operand = '1'
+    };
+    const append2 = AppendButton{
+        .operand = '2'
+    };
+    const append3 = AppendButton{
+        .operand = '3'
     };
     const oct = OctButton{ };
 
     append.call(&display);
+    append2.call(&display);
+    append3.call(&display);
     try std.testing.expect(getRealDisplayLen(display) == 3);
     var display_val = std.fmt.parseInt(u64, display[0..getRealDisplayLen(display)], 10) catch unreachable;
     try std.testing.expect(display_val == 123);
@@ -464,13 +541,15 @@ test "oct_test" {
 test "replace_test" {
     var display: [display_len]u8 = @splat(0);
     const append = AppendButton{
-        .operand = 111
+        .operand = '1'
     };
     const replace = ReplaceButton{
         .left = '1',
         .right = '2'
     };
 
+    append.call(&display);
+    append.call(&display);
     append.call(&display);
     replace.call(&display);
 
