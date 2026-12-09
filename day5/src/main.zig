@@ -82,7 +82,8 @@ const DivideButton = struct {
     operand: u8 = 0,
 
     pub fn hash(self: *const DivideButton) u64 {
-        return @as(u64, @intFromEnum(ButtonType.divide)) << 16 | self.operand;
+        const h =  @as(u64, @intFromEnum(ButtonType.divide)) << 16 | self.operand;
+        return h;
     }
 
     pub fn call(self: *const DivideButton, display: *[display_len]u8) void {
@@ -150,6 +151,26 @@ const ReplaceButton = struct {
     }
 };
 
+const Button = union(enum) {
+    append: AppendButton,
+    multiply: MultiplyButton,
+    divide: DivideButton,
+    oct: OctButton,
+    replace: ReplaceButton,
+    backspace: BackspaceButton,
+
+    pub fn call(self: *const Button, display: *[display_len]u8) void {
+        switch(self.*) {
+            .append => |a| a.call(display),
+            .multiply => |m| m.call(display),
+            .divide => |d| d.call(display),
+            .oct => |o| o.call(display),
+            .replace => |r| r.call(display),
+            .backspace => |b| b.call(display)
+        }
+    }
+};
+
 
 fn printAction(button: []const u8) void {
     const oct_match = oct_regex.match(button);
@@ -175,9 +196,9 @@ fn printAction(button: []const u8) void {
     }
 }
 
-const ButtonMap = std.AutoHashMap(u64, *anyopaque);
+const ButtonMap = std.AutoHashMap(u64, Button);
 
-fn getActionButton(input: []const u8, map: *ButtonMap, allocator: std.mem.Allocator) void {
+fn getActionButton(input: []const u8, map: *ButtonMap) void {
     const oct_match = oct_regex.match(input);
     const bksp_match = bksp_regex.match(input);
     const replace_match = replace_regex.match(input);
@@ -186,22 +207,35 @@ fn getActionButton(input: []const u8, map: *ButtonMap, allocator: std.mem.Alloca
     const append_match = append_regex.match(input);
 
     if (divide_match) |resolved| {
-        // const button = allocator.create(DivideButton{.operand = resolved.slice[1]}) catch unreachable;
-        var button = allocator.create(DivideButton) catch unreachable;
-        button.operand = resolved.slice[1];
-        map.put(button.hash(), button) catch unreachable;
-    } else if (multiply_match) |resolved_match| {
-        std.debug.print("Multiply {s}\n", .{resolved_match.slice});
-    } else if (append_match) |resolved_match| {
-        std.debug.print("Append {s}\n", .{resolved_match.slice});
+        const button = DivideButton{
+            .operand = resolved.slice[1]
+        };
+        map.put(button.hash(), Button{.divide = button}) catch unreachable;
+    } else if (multiply_match) |resolved| {
+        const button = MultiplyButton{
+            .operand = resolved.slice[0]
+        };
+        map.put(button.hash(), Button{.multiply = button}) catch unreachable;
+    } else if (append_match) |resolved| {
+        const button = AppendButton{
+            .operand = resolved.slice[0]
+        };
+        map.put(button.hash(), Button{.append = button}) catch unreachable;
     } else if (replace_match) |resolved| {
-        std.debug.print("Replace {s}\n", .{resolved.slice});
-    } else if (oct_match) |resolved| {
-        std.debug.print("Oct {s}\n", .{resolved.slice});
-    } else if (bksp_match) |resolved| {
-        std.debug.print("Backspace {s}\n", .{resolved.slice});
+        const button = ReplaceButton {
+            .left = resolved.slice[0],
+            .right = resolved.slice[3]
+        };
+        map.put(button.hash(), Button{.replace = button}) catch unreachable;
+    } else if (oct_match) |_| {
+        const button = OctButton { };
+        map.put(button.hash(), Button{.oct = button}) catch unreachable;
+    } else if (bksp_match) |_| {
+        const button = BackspaceButton{};
+        map.put(button.hash(), Button{.backspace = button}) catch unreachable;
     } else {
         std.debug.print("Unknown button: {s}\n", .{input});
+        unreachable;
     }
 }
 
@@ -217,13 +251,6 @@ pub fn main(init: std.process.Init) u8 {
         std.debug.print("found match\n", .{});
     }
 
-    var match_iter = regex.iterator(input);
-    // while (match_iter.next()) |match| {
-    //     const button = match.slice[1..match.slice.len-1];
-    //     std.debug.print("Match: {s}\n", .{button});
-    //     printAction(button);
-    // }
-
     // start by iterating inputs and create a set of ButtonActions
     // buttons could be some kind of stored dynamic function?
     // -- probably need to make my own vtable
@@ -234,32 +261,108 @@ pub fn main(init: std.process.Init) u8 {
     // need to iterate over all unique 3-button combinations
     //  -- create a button hash and a map of observed combinations
     // then start with display "0" and perform actions of the combinations
-    // const allocator = std.testing.allocator;
+    var match_iter = regex.iterator(input);
     var button_map = ButtonMap.init(allocator);
     defer button_map.deinit();
     while (match_iter.next()) |match| {
         const button = match.slice[1..match.slice.len-1];
         std.debug.print("Match: {s}\n", .{button});
         // printAction(button);
-        getActionButton(button, &button_map, allocator);
+        getActionButton(button, &button_map);
     }
 
     var button_iter = button_map.iterator();
     while (button_iter.next()) |button_entry| {
         const button_key: u64 = button_entry.key_ptr.*;
-        const button_type = button_key >> 16;
+        const button_type: ButtonType = @enumFromInt(button_key >> 16);
+        const button = button_entry.value_ptr.*;
 
-        if (button_type == @intFromEnum(ButtonType.divide)) {
-            const button: *DivideButton = @ptrCast(@alignCast(button_entry.value_ptr));
-            std.debug.print("Found divider: {d}\n", .{button.operand});
+        switch (button_type) {
+            .append => {
+                std.debug.print("Found append: {c}\n", .{button.append.operand});
+            },
+            .divide => {
+                std.debug.print("Found divide: {c}\n", .{button.divide.operand});
+            },
+            .multiply => {
+                std.debug.print("Found multiply: {c}\n", .{button.multiply.operand});
+            },
+            .oct => {
+                std.debug.print("Found oct\n", .{});
+            },
+            .replace => {
+                std.debug.print("Found replace {c}->{c}\n", .{button.replace.left, button.replace.right});
+            },
+            .backspace => {
+                std.debug.print("Found backspace\n", .{});
+            }
         }
     }
 
-    // cleanup
-    var cleanup_iter = button_map.valueIterator();
-    while (cleanup_iter.next()) |cleanup| {
-        allocator.destroy(cleanup);
+    // var display: [display_len]u8 = @splat(0);
+
+    // how to find all valid 1-3 button combinations
+    // can't start with oct, backspace, or replace (or at least there's no point)
+    var first_iter = button_map.iterator();
+    const first_allowed: u16 = @intFromEnum(ButtonType.append);
+// const ButtonType = enum(u16) {
+//     append = 1,
+//     multiply = 2,
+//     divide = 3,
+//     backspace = 4,
+//     oct = 5,
+//     replace = 6
+// };
+    var sum: u64 = 0;
+    while (first_iter.next()) |first_entry| {
+        const first_key: u64 = first_entry.key_ptr.*;
+        // const first_type: ButtonType = @enumFromInt(first_key >> 16);
+        const first_type = first_key >> 16;
+        if (first_type & first_allowed == 0) {
+            continue;
+        }
+        const first_button = first_entry.value_ptr.*;
+        var second_iter = button_map.iterator();
+        while (second_iter.next()) |second_entry| {
+            // const second_key: u64 = second_entry.key_ptr.*;
+            // const second_type: ButtonType = @enumFromInt(second_key >> 16);
+            const second_button = second_entry.value_ptr.*;
+
+            var third_iter = button_map.iterator();
+            while (third_iter.next()) |third_entry| {
+                // const third_key: u64 = third_entry.key_ptr.*;
+                // const third_type: ButtonType = @enumFromInt(third_key >> 16);
+                const third_button = third_entry.value_ptr.*;
+
+                var third_display: [display_len]u8 = @splat(0);
+                third_display[0] = '0';
+                std.debug.print("Initial display: {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
+                first_button.call(&third_display);
+                std.debug.print("After first: {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
+                second_button.call(&third_display);
+                std.debug.print("After second: {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
+                third_button.call(&third_display);
+                std.debug.print("After third: {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
+                const third_val = std.fmt.parseInt(u64, third_display[0..getRealDisplayLen(third_display)], 10) catch unreachable;
+                sum += third_val;
+            }
+
+            var second_display: [display_len]u8 = @splat(0);
+            second_display[0] = '0';
+            first_button.call(&second_display);
+            second_button.call(&second_display);
+            const second_val = std.fmt.parseInt(u64, second_display[0..getRealDisplayLen(second_display)], 10) catch unreachable;
+            sum += second_val;
+        }
+
+        var first_display: [display_len]u8 = @splat(0);
+        first_display[0] = '0';
+        first_button.call(&first_display);
+        const first_val = std.fmt.parseInt(u64, first_display[0..getRealDisplayLen(first_display)], 10) catch unreachable;
+        sum += first_val;
     }
+
+    std.debug.print("Solution: {d}\n", .{sum});
 
     return 0;
 }
