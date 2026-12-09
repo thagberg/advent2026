@@ -35,7 +35,7 @@ fn getRealDisplayLen(display: [display_len]u8) usize {
     return len;
 }
 
-const ButtonType = enum(u16) {
+const ButtonType = enum(u8) {
     append = 1,
     multiply = 2,
     divide = 3,
@@ -47,8 +47,8 @@ const ButtonType = enum(u16) {
 const AppendButton = struct {
     operand: u8 = 0,
 
-    pub fn hash(self: *const AppendButton) u64 {
-        return @as(u64, @intFromEnum(ButtonType.append)) << 16 | self.operand;
+    pub fn hash(self: *const AppendButton) u16 {
+        return @as(u16, @intFromEnum(ButtonType.append)) << 8 | self.operand;
     }
 
     pub fn call(self: *const AppendButton, display: *[display_len]u8) void {
@@ -65,8 +65,8 @@ const AppendButton = struct {
 const MultiplyButton = struct {
     operand: u8 = 0,
 
-    pub fn hash(self: *const MultiplyButton) u64 {
-        return @as(u64, @intFromEnum(ButtonType.multiply)) << 16 | self.operand;
+    pub fn hash(self: *const MultiplyButton) u16 {
+        return @as(u16, @intFromEnum(ButtonType.multiply)) << 8 | self.operand;
     }
 
     pub fn call(self: *const MultiplyButton, display: *[display_len]u8) void {
@@ -90,8 +90,11 @@ const MultiplyButton = struct {
 const DivideButton = struct {
     operand: u8 = 0,
 
-    pub fn hash(self: *const DivideButton) u64 {
-        const h =  @as(u64, @intFromEnum(ButtonType.divide)) << 16 | self.operand;
+    pub fn hash(self: *const DivideButton) u16 {
+        const d_shift = @as(u16, @intFromEnum(ButtonType.divide)) << 8;
+        std.debug.print("Divide hash: {d}->{d}\n", .{@intFromEnum(ButtonType.divide), d_shift});
+        std.debug.print("Test: {d}->{d}\n", .{d_shift, @as(u8, @intCast(d_shift >> 8))});
+        const h =  @as(u16, @intFromEnum(ButtonType.divide)) << 8 | self.operand;
         return h;
     }
 
@@ -115,8 +118,8 @@ const DivideButton = struct {
 
 const BackspaceButton = struct {
 
-    pub fn hash(_: *const BackspaceButton) u64 {
-        return @as(u64, @intFromEnum(ButtonType.backspace)) << 16;
+    pub fn hash(_: *const BackspaceButton) u16 {
+        return @as(u16, @intFromEnum(ButtonType.backspace)) << 8;
     }
 
     pub fn call(_: *const BackspaceButton, display: *[display_len]u8) void {
@@ -137,8 +140,8 @@ const BackspaceButton = struct {
 
 const OctButton = struct {
 
-    pub fn hash(_: *const OctButton) u64 {
-        return @as(u64, @intFromEnum(ButtonType.oct)) << 16;
+    pub fn hash(_: *const OctButton) u16 {
+        return @as(u16, @intFromEnum(ButtonType.oct)) << 8;
     }
 
     pub fn call(_: *const OctButton, display: *[display_len]u8) void {
@@ -161,8 +164,8 @@ const ReplaceButton = struct {
     left: u8 = 0,
     right: u8 = 0,
 
-    pub fn hash(self: *const ReplaceButton) u64 {
-        return @as(u64, @intFromEnum(ButtonType.replace)) << 16 | @as(u64, self.left) << 8 | self.right;
+    pub fn hash(self: *const ReplaceButton) u16 {
+        return @as(u16, @intFromEnum(ButtonType.replace)) << 8 | (@as(u16, self.left) << 4) | self.right;
     }
 
     pub fn call(self: *const ReplaceButton, display: *[display_len]u8) void {
@@ -235,7 +238,7 @@ fn printAction(button: []const u8) void {
     }
 }
 
-const ButtonMap = std.AutoHashMap(u64, Button);
+const ButtonMap = std.AutoHashMap(u16, Button);
 
 fn getActionButton(input: []const u8, map: *ButtonMap) void {
     const oct_match = oct_regex.match(input);
@@ -310,33 +313,36 @@ pub fn main(init: std.process.Init) u8 {
         getActionButton(button, &button_map);
     }
 
-    var button_iter = button_map.iterator();
-    while (button_iter.next()) |button_entry| {
-        const button_key: u64 = button_entry.key_ptr.*;
-        const button_type: ButtonType = @enumFromInt(button_key >> 16);
-        const button = button_entry.value_ptr.*;
-
-        switch (button_type) {
-            .append => {
-                std.debug.print("Found append: {c}\n", .{button.append.operand});
-            },
-            .divide => {
-                std.debug.print("Found divide: {c}\n", .{button.divide.operand});
-            },
-            .multiply => {
-                std.debug.print("Found multiply: {c}\n", .{button.multiply.operand});
-            },
-            .oct => {
-                std.debug.print("Found oct\n", .{});
-            },
-            .replace => {
-                std.debug.print("Found replace {c}->{c}\n", .{button.replace.left, button.replace.right});
-            },
-            .backspace => {
-                std.debug.print("Found backspace\n", .{});
-            }
-        }
-    }
+    // var button_iter = button_map.iterator();
+    // while (button_iter.next()) |button_entry| {
+    //     const button_key: u16 = button_entry.key_ptr.*;
+    //     std.debug.print("Button key: {d}-{d}\n", .{button_key, @as(u8, @intCast(button_key >> 8))});
+    //     const b_shift = button_key >> 8 << 8;
+    //     std.debug.print("Test: {d}\n", .{b_shift});
+    //     const button_type: ButtonType = @enumFromInt(@as(u8, @intCast(button_key >> 8)));
+    //     const button = button_entry.value_ptr.*;
+    //
+    //     switch (button_type) {
+    //         .append => {
+    //             std.debug.print("Found append: {c}\n", .{button.append.operand});
+    //         },
+    //         .divide => {
+    //             std.debug.print("Found divide: {c}\n", .{button.divide.operand});
+    //         },
+    //         .multiply => {
+    //             std.debug.print("Found multiply: {c}\n", .{button.multiply.operand});
+    //         },
+    //         .oct => {
+    //             std.debug.print("Found oct\n", .{});
+    //         },
+    //         .replace => {
+    //             std.debug.print("Found replace {c}->{c}\n", .{button.replace.left, button.replace.right});
+    //         },
+    //         .backspace => {
+    //             std.debug.print("Found backspace\n", .{});
+    //         }
+    //     }
+    // }
 
     // var display: [display_len]u8 = @splat(0);
 
@@ -356,8 +362,10 @@ pub fn main(init: std.process.Init) u8 {
     defer visited.deinit();
     var sum: u64 = 0;
     while (first_iter.next()) |first_entry| {
-        const first_key: u64 = first_entry.key_ptr.*;
-        const first_type: ButtonType = @enumFromInt(first_key >> 16);
+        const first_key: u16 = first_entry.key_ptr.*;
+        std.debug.print("{b:0>8} ", .{first_key >> 8});
+        std.debug.print("{b:0>8}\n", .{first_key << 8 >> 8});
+        const first_type: ButtonType = @enumFromInt(@as(u8, @intCast(first_key >> 8)));
         // const first_type = first_key >> 16;
         if (first_type != ButtonType.append) {
         // if (first_type & first_allowed == 0) {
@@ -367,16 +375,17 @@ pub fn main(init: std.process.Init) u8 {
         const first_button = first_entry.value_ptr.*;
         var second_iter = button_map.iterator();
         while (second_iter.next()) |second_entry| {
-            const second_key: u64 = second_entry.key_ptr.*;
+            const second_key: u16 = second_entry.key_ptr.*;
             // const second_type: ButtonType = @enumFromInt(second_key >> 16);
             const second_button = second_entry.value_ptr.*;
             var third_iter = button_map.iterator();
             while (third_iter.next()) |third_entry| {
-                const third_key: u64 = third_entry.key_ptr.*;
+                const third_key: u16 = third_entry.key_ptr.*;
                 // const third_type: ButtonType = @enumFromInt(third_key >> 16);
                 const third_button = third_entry.value_ptr.*;
 
-                const combo_key_3 = third_key | second_key | first_key;
+                // const combo_key_3 = third_key | second_key | first_key;
+                const combo_key_3 = @as(u64, third_key) << 32 | @as(u64, second_key) << 16 | first_key;
                 if (!visited.contains(combo_key_3)) {
                     var third_display: [display_len]u8 = @splat(0);
                     third_display[0] = '0';
@@ -395,7 +404,8 @@ pub fn main(init: std.process.Init) u8 {
                 }
             }
 
-            const combo_key_2 = second_key | first_key;
+            // const combo_key_2 = second_key | first_key;
+            const combo_key_2 = @as(u64, second_key) << 16 | first_key;
             if (!visited.contains(combo_key_2)) {
                 var second_display: [display_len]u8 = @splat(0);
                 second_display[0] = '0';
