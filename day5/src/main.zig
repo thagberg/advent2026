@@ -88,6 +88,33 @@ const BackspaceButton = struct {
     }
 };
 
+const OctButton = struct {
+    pub fn call(_: *const OctButton, display: *[display_len]u8) void {
+        const len = getRealDisplayLen(display.*);
+        const display_val = std.fmt.parseInt(u64, display[0..len], 10) catch unreachable;
+        @memset(display[0..len], 0);
+        const oct_display = std.mem.print(display, "{o}", .{display_val}) catch unreachable;
+        if (oct_display.len == 0) {
+            std.debug.print("Failed to write oct value\n", .{});
+            unreachable;
+        }
+    }
+};
+
+const ReplaceButton = struct {
+    left: u8 = 0,
+    right: u8 = 0,
+
+    pub fn call(self: *const ReplaceButton, display: *[display_len]u8) void {
+        const len = getRealDisplayLen(display.*);
+        var start: usize = 0;
+        while (std.mem.findScalar(u8, display[start..len], self.left)) |i| {
+            display[start+i] = self.right; 
+            start = i+1;
+        }
+    }
+};
+
 
 fn printAction(button: []const u8) void {
     const oct_match = oct_regex.match(button);
@@ -213,4 +240,44 @@ test "backspace_test" {
     try std.testing.expect(getRealDisplayLen(display) == 1);
     backspace.call(&display);
     try std.testing.expect(getRealDisplayLen(display) == 0);
+}
+
+test "oct_test" {
+    var display: [display_len]u8 = @splat(0);
+    const append = AppendButton{
+        .operand = 123
+    };
+    const oct = OctButton{ };
+
+    append.call(&display);
+    try std.testing.expect(getRealDisplayLen(display) == 3);
+    var display_val = std.fmt.parseInt(u64, display[0..getRealDisplayLen(display)], 10) catch unreachable;
+    try std.testing.expect(display_val == 123);
+
+    oct.call(&display);
+    try std.testing.expect(getRealDisplayLen(display) == 3);
+    display_val = std.fmt.parseInt(u64, display[0..getRealDisplayLen(display)], 10) catch unreachable;
+    try std.testing.expect(display_val == 173);
+
+    oct.call(&display);
+    try std.testing.expect(getRealDisplayLen(display) == 3);
+    display_val = std.fmt.parseInt(u64, display[0..getRealDisplayLen(display)], 10) catch unreachable;
+    try std.testing.expect(display_val == 255);
+}
+
+test "replace_test" {
+    var display: [display_len]u8 = @splat(0);
+    const append = AppendButton{
+        .operand = 111
+    };
+    const replace = ReplaceButton{
+        .left = '1',
+        .right = '2'
+    };
+
+    append.call(&display);
+    replace.call(&display);
+
+    try std.testing.expect(getRealDisplayLen(display) == 3);
+    try std.testing.expect(std.mem.eql(u8, display[0..3], "222"));
 }
