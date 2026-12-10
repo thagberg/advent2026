@@ -48,17 +48,21 @@ const AppendButton = struct {
     operand: u8 = 0,
 
     pub fn hash(self: *const AppendButton) u16 {
-        return @as(u16, @intFromEnum(ButtonType.append)) << 8 | self.operand;
+        return @as(u16, @intFromEnum(ButtonType.append)) << 8 | (self.operand - '0');
     }
 
     pub fn call(self: *const AppendButton, display: *[display_len]u8) void {
         const len = getRealDisplayLen(display.*);
-        const start = if (len == 0) 0 else len;
-        _ = std.mem.print(display.*[start..display_len], "{c}", .{self.operand}) catch unreachable;
+        if (len == 1 and display[0] == '0') {
+            display[0] = self.operand;
+        } else {
+            const start = if (len == 0) 0 else len;
+            _ = std.mem.print(display.*[start..display_len], "{c}", .{self.operand}) catch unreachable;
+        }
     }
 
     pub fn debug(self: *const AppendButton) void {
-        std.debug.print("Append: {c}", .{self.operand});
+        std.debug.print("{c}", .{self.operand});
     }
 };
 
@@ -66,7 +70,7 @@ const MultiplyButton = struct {
     operand: u8 = 0,
 
     pub fn hash(self: *const MultiplyButton) u16 {
-        return @as(u16, @intFromEnum(ButtonType.multiply)) << 8 | self.operand;
+        return @as(u16, @intFromEnum(ButtonType.multiply)) << 8 | (self.operand - '0');
     }
 
     pub fn call(self: *const MultiplyButton, display: *[display_len]u8) void {
@@ -83,7 +87,7 @@ const MultiplyButton = struct {
     }
 
     pub fn debug(self: *const MultiplyButton) void {
-        std.debug.print("Multiply: {c}", .{self.operand});
+        std.debug.print("*{c}", .{self.operand});
     }
 };
 
@@ -91,11 +95,7 @@ const DivideButton = struct {
     operand: u8 = 0,
 
     pub fn hash(self: *const DivideButton) u16 {
-        const d_shift = @as(u16, @intFromEnum(ButtonType.divide)) << 8;
-        std.debug.print("Divide hash: {d}->{d}\n", .{@intFromEnum(ButtonType.divide), d_shift});
-        std.debug.print("Test: {d}->{d}\n", .{d_shift, @as(u8, @intCast(d_shift >> 8))});
-        const h =  @as(u16, @intFromEnum(ButtonType.divide)) << 8 | self.operand;
-        return h;
+        return @as(u16, @intFromEnum(ButtonType.divide)) << 8 | (self.operand - '0');
     }
 
     pub fn call(self: *const DivideButton, display: *[display_len]u8) void {
@@ -112,7 +112,7 @@ const DivideButton = struct {
     }
 
     pub fn debug(self: *const DivideButton) void {
-        std.debug.print("Divide: {c}", .{self.operand});
+        std.debug.print("/{c}", .{self.operand});
     }
 };
 
@@ -134,7 +134,7 @@ const BackspaceButton = struct {
     }
 
     pub fn debug(_: *const BackspaceButton) void {
-        std.debug.print("Backspace", .{});
+        std.debug.print("bksp", .{});
     }
 };
 
@@ -156,7 +156,7 @@ const OctButton = struct {
     }
 
     pub fn debug(_: *const OctButton) void {
-        std.debug.print("Oct", .{});
+        std.debug.print("oct", .{});
     }
 };
 
@@ -165,7 +165,7 @@ const ReplaceButton = struct {
     right: u8 = 0,
 
     pub fn hash(self: *const ReplaceButton) u16 {
-        return @as(u16, @intFromEnum(ButtonType.replace)) << 8 | (@as(u16, self.left) << 4) | self.right;
+        return (@as(u16, @intFromEnum(ButtonType.replace)) << 8) | (@as(u16, self.left - '0') << 4) | (self.right - '0');
     }
 
     pub fn call(self: *const ReplaceButton, display: *[display_len]u8) void {
@@ -178,7 +178,7 @@ const ReplaceButton = struct {
     }
 
     pub fn debug(self: *const ReplaceButton) void {
-        std.debug.print("Replace: {c}->{c}\n", .{self.left, self.right});
+        std.debug.print("{c}->{c}", .{self.left, self.right});
     }
 };
 
@@ -253,28 +253,40 @@ fn getActionButton(input: []const u8, map: *ButtonMap) void {
             .operand = resolved.slice[1]
         };
         map.put(button.hash(), Button{.divide = button}) catch unreachable;
+        map.get(button.hash()).?.debug();
+        std.debug.print("\n", .{});
     } else if (multiply_match) |resolved| {
         const button = MultiplyButton{
             .operand = resolved.slice[1]
         };
         map.put(button.hash(), Button{.multiply = button}) catch unreachable;
+        map.get(button.hash()).?.debug();
+        std.debug.print("\n", .{});
     } else if (append_match) |resolved| {
         const button = AppendButton{
             .operand = resolved.slice[0]
         };
         map.put(button.hash(), Button{.append = button}) catch unreachable;
+        map.get(button.hash()).?.debug();
+        std.debug.print("\n", .{});
     } else if (replace_match) |resolved| {
         const button = ReplaceButton {
             .left = resolved.slice[0],
             .right = resolved.slice[3]
         };
         map.put(button.hash(), Button{.replace = button}) catch unreachable;
+        map.get(button.hash()).?.debug();
+        std.debug.print("\n", .{});
     } else if (oct_match) |_| {
         const button = OctButton { };
         map.put(button.hash(), Button{.oct = button}) catch unreachable;
+        map.get(button.hash()).?.debug();
+        std.debug.print("\n", .{});
     } else if (bksp_match) |_| {
         const button = BackspaceButton{};
         map.put(button.hash(), Button{.backspace = button}) catch unreachable;
+        map.get(button.hash()).?.debug();
+        std.debug.print("\n", .{});
     } else {
         std.debug.print("Unknown button: {s}\n", .{input});
         unreachable;
@@ -285,7 +297,8 @@ pub fn main(init: std.process.Init) u8 {
     // const io = init.io;
     const allocator = init.gpa;
 
-    const input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+    // const input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+    const input = "[6] [bksp] [*8] [9] [1->9] [0->4] [/3] [*9] [oct]";
     const pattern = "\\[([^\\]]*)\\]";
     const regex: mvzr.Regex = mvzr.compile(pattern).?;
 
@@ -359,12 +372,11 @@ pub fn main(init: std.process.Init) u8 {
 //     replace = 6
 // };
     var visited: std.AutoHashMap(u64, bool) = .init(allocator);
+    var solutions: [1000]bool = @splat(false);
     defer visited.deinit();
     var sum: u64 = 0;
     while (first_iter.next()) |first_entry| {
         const first_key: u16 = first_entry.key_ptr.*;
-        std.debug.print("{b:0>8} ", .{first_key >> 8});
-        std.debug.print("{b:0>8}\n", .{first_key << 8 >> 8});
         const first_type: ButtonType = @enumFromInt(@as(u8, @intCast(first_key >> 8)));
         // const first_type = first_key >> 16;
         if (first_type != ButtonType.append) {
@@ -392,14 +404,18 @@ pub fn main(init: std.process.Init) u8 {
                     first_button.call(&third_display);
                     second_button.call(&third_display);
                     third_button.call(&third_display);
-                    // first_button.debug();
-                    // std.debug.print(" - ", .{});
-                    // second_button.debug();
-                    // std.debug.print(" - ", .{});
-                    // third_button.debug();
-                    // std.debug.print(" = {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
+                    first_button.debug();
+                    std.debug.print(" ", .{});
+                    second_button.debug();
+                    std.debug.print(" ", .{});
+                    third_button.debug();
+                    std.debug.print(" = {s}\n", .{third_display[0..getRealDisplayLen(third_display)]});
                     const third_val = std.fmt.parseInt(u64, third_display[0..getRealDisplayLen(third_display)], 10) catch unreachable;
-                    sum += third_val;
+                    if (!solutions[third_val]) {
+                        sum += third_val;
+                        solutions[third_val] = true;
+                        std.debug.print("\t--first\n", .{});
+                    }
                     visited.put(combo_key_3, true) catch unreachable;
                 }
             }
@@ -411,12 +427,16 @@ pub fn main(init: std.process.Init) u8 {
                 second_display[0] = '0';
                 first_button.call(&second_display);
                 second_button.call(&second_display);
-                // first_button.debug();
-                // std.debug.print(" - ", .{});
-                // second_button.debug();
-                // std.debug.print(" = {s}\n", .{second_display[0..getRealDisplayLen(second_display)]});
+                first_button.debug();
+                std.debug.print(" ", .{});
+                second_button.debug();
+                std.debug.print(" = {s}\n", .{second_display[0..getRealDisplayLen(second_display)]});
                 const second_val = std.fmt.parseInt(u64, second_display[0..getRealDisplayLen(second_display)], 10) catch unreachable;
-                sum += second_val;
+                if (!solutions[second_val]) {
+                    sum += second_val;
+                    solutions[second_val] = true;
+                    std.debug.print("\t--first\n", .{});
+                }
                 visited.put(combo_key_2, true) catch unreachable;
             }
         }
@@ -425,10 +445,14 @@ pub fn main(init: std.process.Init) u8 {
             var first_display: [display_len]u8 = @splat(0);
             first_display[0] = '0';
             first_button.call(&first_display);
-            // first_button.debug();
-            // std.debug.print(" = {s}\n", .{first_display[0..getRealDisplayLen(first_display)]});
+            first_button.debug();
+            std.debug.print(" = {s}\n", .{first_display[0..getRealDisplayLen(first_display)]});
             const first_val = std.fmt.parseInt(u64, first_display[0..getRealDisplayLen(first_display)], 10) catch unreachable;
-            sum += first_val;
+            if (!solutions[first_val]) {
+                sum += first_val;
+                solutions[first_val] = true;
+                std.debug.print("\t--first\n", .{});
+            }
             visited.put(first_key, true) catch unreachable;
         }
     }
